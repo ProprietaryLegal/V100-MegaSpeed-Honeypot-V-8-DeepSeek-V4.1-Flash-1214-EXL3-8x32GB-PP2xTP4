@@ -61,7 +61,7 @@ model has been measured only with all of them together. Their gains do not add u
 | The side buffer of the experts in the model's own format laid into memory that is there already | `VLLM_V41_EXL3_SIDE_IN_SCRATCH` | ESTIMATE from the sizes: 27 MiB less for chunks of up to about 3,900 tokens, nothing at 4,092; every answer the same, no gain in speed |
 
 Tried and closed: letting a launch wait for the slowest of the four cards in another way. No gain. Expert rows laid closer in
-the card's memory (`VLLM_V41_EXL3_STRETCH`): it saved memory with the experts alone and cost 122 MiB on the first board in the whole server, so it is off.
+the card's memory (`VLLM_V41_EXL3_STRETCH`): it saved memory with the experts alone and cost 84 MiB on the first board in the whole server, so it is off.
 Keeping the machine's processors out of their deep sleep while the server runs: no difference that we could show (MEASURED: under 0.1 % in a round and in a follow-up). It is not in the package.
 The threads that start the cards' work have a core each (`VLLM_V41_WORKER_CORE`). Giving them the highest priority as well: nothing on a quiet machine, and
 worse beside 24 computing programs (MEASURED: a round 15.3 to 19.5 ms, a follow-up 0.41 to 0.76 s). The priority is not in the package.
