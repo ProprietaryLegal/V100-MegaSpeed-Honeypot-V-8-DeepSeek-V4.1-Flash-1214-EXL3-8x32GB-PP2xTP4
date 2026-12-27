@@ -95,8 +95,8 @@ Every file is compared with a sha256 of this repository when it is downloaded, a
 
 `engram.bin`, `dense.gguf` and `drafter/` can also be made on your machine: `scripts/install.sh --convert` downloads 123 GB of
 [LibertAIDAI/DeepSeek-V4.1-Flash-1214-NVFP4](https://huggingface.co/LibertAIDAI/DeepSeek-V4.1-Flash-1214-NVFP4) at `cfb4d6fa` and gives the same
-bytes. The names and shapes in `dense.gguf` and four small integer tables come from a published GGUF of the model's sister release; the script
-reads 6 MB of it by byte range, no weight. The experts are downloaded in every case; how ours were encoded, and with which programs: [`convert/experts`](convert/experts/).
+bytes. The tokenizer, the names and shapes in `dense.gguf` and four small integer tables come from a published GGUF of the model's sister release. They
+are in this repository (`config/template.gguf.xz`), without any weight. The experts are downloaded in every case; how ours were encoded, and with which programs: [`convert/experts`](convert/experts/).
 
 Every card of a stage holds about a quarter of each expert. The cards of a stage get the same number of bytes, and experts that public text asks for
 often are spread.

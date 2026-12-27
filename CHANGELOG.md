@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-27: `scripts/install.sh --convert` works again
+
+The conversion read 6 MB of names, shapes and tables from a model page whose publisher replaced the files on December 27. They are now in this
+repository. The converted files are the same, byte for byte, and an install without `--convert` was not affected. Reported by u/Realistic_Gap_5871.
+
 ## 2026-12-26: 79 kernel libraries, half of the experts in the model's own format
 
 - **Experts.** 7,449 of the 15,360 run in the format DeepSeek published them in. Of the other 7,911, in EXL3, 7,204 are our own encodings. The model

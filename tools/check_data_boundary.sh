@@ -31,8 +31,8 @@ while IFS=$'\t' read -r size f; do
     *.jsonl) flag "$f" "jsonl corpus or generated text" ;;
     generations/*|captures/*|private/*|data/*|logs/*|*/generations/*|*/captures/*|*/private/*) flag "$f" "private directory" ;;
   esac
-  # A page file of the upstream engine is larger than what we would add ourselves.
-  [[ "$f" == engine/src/vllm/entrypoints/serve/instrumentator/static/swagger-ui-bundle.js ]] || (( size <= max )) || flag "$f" "size $size > $max"
+  # Larger than what we would otherwise add: a page file of the upstream engine, and the names, shapes and hash tables the conversion starts from, no weights.
+  [[ "$f" == engine/src/vllm/entrypoints/serve/instrumentator/static/swagger-ui-bundle.js || "$f" == config/template.gguf.xz ]] || (( size <= max )) || flag "$f" "size $size > $max"
   [[ -z "${leaks[$f]:-}" ]] || flag "$f" "credential pattern"
 done < <([[ -z "$files" ]] || paste <(sed "s|^|$at|" <<< "$files" | git cat-file --batch-check='%(objectsize)') <(cat <<< "$files"))
 

@@ -1,5 +1,5 @@
 """CPU checks: the kit's digests, that the pages quote docs/speed.json, and that every switch, kernel source and list the scripts use is here."""
-import hashlib, json, pathlib, re, subprocess, sys, tomllib, unittest
+import hashlib, json, pathlib, re, subprocess, sys, tempfile, tomllib, unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 KIT = ROOT / "kit/EXL3-8CARD-over-PP3KIT23"
@@ -52,6 +52,20 @@ class Tree(unittest.TestCase):
             self.assertEqual(row["ids"], sorted(set(row["ids"])), n)
             self.assertTrue(row["ids"] and 0 <= row["ids"][0] and row["ids"][-1] < 384, n)
             self.assertEqual([len(d) for d in row["sha256"]], [64] * 4, n)
+
+    def test_template(self):  # the four Engram hash tables as they lie in dense.gguf: offset, bytes, and the sha256 of the same bytes in the files ISTA-DASLab published
+        with tempfile.TemporaryDirectory() as folder:
+            out = pathlib.Path(folder) / "template.gguf"
+            subprocess.run([sys.executable, ROOT / "convert/template.py", out], check=True)
+            with out.open("rb") as f:
+                for offset, length, digest in ((5315200, 517120, "c60a86322ec17b4142bfef3c57a8d81fb428550cdf487f88a4320cb59fe46481"),
+                                               (5832320, 384, "ed542f58c4b3593c4120e899620231785b695dfc61bcc3d04b61b113abd9cf9e"),
+                                               (5832704, 384, "edf229962df441c86f9c20cbc126579dd548421e231250b146ee6f5bea0b2f8b"),
+                                               (5833088, 64, "7345f44ec93e965df6581af59c78a5dd6efba7be2e855486450a6594d7ebd7c6")):
+                    f.seek(offset)
+                    self.assertEqual(hashlib.sha256(f.read(length)).hexdigest(), digest)
+        for name in ("template.py", "dense.py"):
+            self.assertNotIn("://", (ROOT / "convert" / name).read_text(), name)
 
     def test_download_lists(self):
         def rows(name):
