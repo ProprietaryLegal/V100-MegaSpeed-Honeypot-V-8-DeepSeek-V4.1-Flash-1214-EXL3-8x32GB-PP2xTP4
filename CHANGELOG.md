@@ -8,7 +8,7 @@ measured with it on. The kernel and its file stay in the package. To pick up the
 
 ## 2026-12-28: new name
 
-This build is now the **V100 Mega Speed Honeypot V-8**; the number is the number of cards. It was called Volta 8X AmPLIfy. GitHub leads old links and old clones to the new address; the code, the settings and the model files are the same.
+This build is now the **V100 Megaspeed Honeypot V-8**; the number is the number of cards. It was called Volta 8X AmPLIfy. GitHub leads old links and old clones to the new address; the code, the settings and the model files are the same.
 The page on Hugging Face has the new name too, and old downloads go on.
 
 ## 2026-12-27: `scripts/install.sh --convert` works again
