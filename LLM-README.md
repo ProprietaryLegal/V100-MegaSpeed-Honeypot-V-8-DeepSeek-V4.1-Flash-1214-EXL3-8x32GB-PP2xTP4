@@ -218,7 +218,7 @@ The serving profile uses two stages of four NVLink peers with 20 layers each.
 The 4096-token scheduler cap normally gives 4092 rows per full prompt chunk.
 Size every expert bank and scratch buffer with all four slots present.
 Read [the switch rules](config/switch-rules.txt) and rerun `bash scripts/check.sh --quick` in the installation after changing a setting.
-The launcher selects the native-expert manifest, the split banks and the coarse head by path.
+The launcher selects the native-expert manifest and the split banks by path.
 A compiled alternative may have no live calls under this combination.
 Keep the bus order for FP16 rank sums.
 Test PCIe stage transfers byte for byte even if NCCL initializes.
@@ -2542,8 +2542,7 @@ Q5_K comes from ggml, MIT.
 
 **Source** `kernels/v41guess6/guess6.cu`, `kernels/v41guess6/card.h` and `engine/src/vllm/models/deepseek_v41/guess6.py`.
 
-**Switch** `scripts/engine_env.sh` sets `VLLM_V41_GUESS6=$MODEL_DIR/coarse-head/guess6.pt`.
-Remove that assignment to score the full head.
+**Switch** Off since 2026-12-28, so the full head is scored. To turn it on add `VLLM_V41_GUESS6=$MODEL_DIR/coarse-head/guess6.pt` to `scripts/engine_env.sh`.
 Requires `VLLM_V41_DRAFT_TOKENS=1` and `VLLM_V41_MAX_COUPLING=1`.
 
 **Contract** Normalize FP32 [5,5120] and project through 768 int8 directions to FP16.
@@ -2557,6 +2556,7 @@ Contiguous 128-byte reads let a block reuse its Markov rows for all five draws.
 
 **Record** With V100 memory at 1,053 MHz, head and draw on four cards fell from 274.2 to 214.8 µs per round.
 Greedy agreement on 2,265 held-out positions was 77.13% versus 77.26% with the full head.
+In the server 31,200 greedy words took 11,257 rounds with it and 11,084 without, and 0.92% more time.
 
 **Port** Check the file against the loaded head.
 Remap the Volta MMA lanes and keep all 43 blocks resident per rank with about 94 KB shared memory each.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-28: the coarse head is off
+
+`VLLM_V41_GUESS6` is no longer set. It makes a writing round 0.071 ms shorter, but its guesses are kept less often: the same 31,200 words,
+104 greedy answers, took 11,257 rounds with it and 11,084 without, so writing took 0.92 % longer. The words were the same. The speeds in the README were
+measured with it on. The kernel and its file stay in the package. To pick up the change: `git pull`, then start the server again.
+
 ## 2026-12-28: new name
 
 This build is now the **V100 Mega Speed Honeypot V-8**; the number is the number of cards. It was called Volta 8X AmPLIfy. GitHub leads old links and old clones to the new address; the code, the settings and the model files are the same.
