@@ -2,7 +2,7 @@
 
 ## 2026-12-28: new name
 
-This build is now a **V100 Mega Speed Honeypot**. It was called Volta 8X AmPLIfy. GitHub leads old links and old clones to the new address; the code, the settings and the model files are the same,
+This build is now the **V100 Mega Speed Honeypot V-8**; the number is the number of cards. It was called Volta 8X AmPLIfy. GitHub leads old links and old clones to the new address; the code, the settings and the model files are the same,
 and the model files keep their old name on Hugging Face.
 
 ## 2026-12-27: `scripts/install.sh --convert` works again
@@ -48,7 +48,7 @@ The first release published this build's changes without the engine they belong 
 No kernel or switch changed, so the published figures stand as they were measured. This form has not been run on the cards yet.
 
 The build moved into the repository that held **Volta sPLIt**, our build of November for DeepSeek-V4.1-Flash-1017, which it replaces. That one is kept on the
-branch [volta-split-1017](https://github.com/ProprietaryLegal/V100-MegaSpeed-Honeypot-DeepSeek-V4.1-Flash-1214-EXL3-8x32GB-PP2xTP4/tree/volta-split-1017).
+branch [volta-split-1017](https://github.com/ProprietaryLegal/V100-MegaSpeed-Honeypot-V-8-DeepSeek-V4.1-Flash-1214-EXL3-8x32GB-PP2xTP4/tree/volta-split-1017).
 
 ## 2026-12-21: first release
 
