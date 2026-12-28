@@ -5,8 +5,8 @@ checksum. Work in a folder of the clone; nothing is installed outside it except 
 
 ```sh
 sudo apt-get update && sudo apt-get install -y git
-git clone https://github.com/ProprietaryLegal/Volta-8X-AmPLIfy-DeepSeek-V4.1-Flash-1214-EXL3-8xV100-SXM2-PP2xTP4 volta-8x
-cd volta-8x
+git clone https://github.com/ProprietaryLegal/V100-MegaSpeed-Honeypot-DeepSeek-V4.1-Flash-1214-EXL3-8x32GB-PP2xTP4 honeypot-8x
+cd honeypot-8x
 sudo apt-get install -y $(cat config/apt-packages.txt)
 cp config/settings.env.example config/settings.env     # folders, port, cards: change what you need
 scripts/install.sh                                     # every step below, one after the other, to an answering server
