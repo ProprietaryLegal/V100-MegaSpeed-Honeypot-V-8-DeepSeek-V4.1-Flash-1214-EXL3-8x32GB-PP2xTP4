@@ -15,7 +15,7 @@ import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-PAGE = "https://huggingface.co/ProprietaryLegal/Volta-12X-AmPLIfy-DeepSeek-V4.1-Flash-1214-NVFP4-12xV100-SXM2-PP3xTP4/resolve/{revision}/experts/"
+PAGE = "https://huggingface.co/ProprietaryLegal/V100-MegaSpeed-Honeypot-V-12-DeepSeek-V4.1-Flash-1214-NVFP4-12x32GB-PP3xTP4/resolve/{revision}/experts/"
 EXPERTS, LAYERS, CARDS = 384, 40, 4
 RECORD = 4_700_160  # one card's quarter of an expert
 

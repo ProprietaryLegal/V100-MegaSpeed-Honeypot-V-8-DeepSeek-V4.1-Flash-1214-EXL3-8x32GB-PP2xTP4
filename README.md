@@ -4,15 +4,15 @@
 
 Built by **Nick Mermiges, Esq.**, founder of [PLI Labs](https://proprietarylegal.ai/labs.html) · [proprietarylegal.ai](https://proprietarylegal.ai)
 
-The number is the number of cards: [V-4](https://github.com/ProprietaryLegal/V100-MegaSpeed-Honeypot-V-4-DeepSeek-V4.1-Flash-1214-NVFP4-RAM-4x32GB-TP4), V-8, [V-12](https://github.com/ProprietaryLegal/V100-MegaSpeed-Honeypot-V-12-DeepSeek-V4.1-Flash-1214-NVFP4-12x32GB-PP3xTP4). Until December 28, 2026 this build was called **Volta 8X AmPLIfy**. Old links lead here, and the model files keep that name on Hugging Face.
+The number is the number of cards: [V-4](https://github.com/ProprietaryLegal/V100-MegaSpeed-Honeypot-V-4-DeepSeek-V4.1-Flash-1214-NVFP4-RAM-4x32GB-TP4), V-8, [V-12](https://github.com/ProprietaryLegal/V100-MegaSpeed-Honeypot-V-12-DeepSeek-V4.1-Flash-1214-NVFP4-12x32GB-PP3xTP4). Until December 28, 2026 this build was called **Volta 8X AmPLIfy**. Old links lead here, on Hugging Face too.
 
 DeepSeek-V4.1-Flash-1214 on eight Tesla V100 cards: two pipeline stages of four tensor-parallel cards, all 15,360 routed
 experts in card memory (7,449 in the model's own 4-bit format, 7,911 in EXL3 at 2.4 bits a weight on average), four slots of 524,288 tokens each, DSpark speculative decoding, and vLLM's
 OpenAI-compatible API. It writes at about 240 tokens a second and reads a 128,000-token prompt in about 11 seconds.
 
-[![Model on Hugging Face](https://huggingface.co/datasets/huggingface/badges/resolve/main/model-on-hf-md.svg)](https://huggingface.co/ProprietaryLegal/Volta-8X-AmPLIfy-DeepSeek-V4.1-Flash-1214-EXL3-8xV100-SXM2-PP2xTP4)
+[![Model on Hugging Face](https://huggingface.co/datasets/huggingface/badges/resolve/main/model-on-hf-md.svg)](https://huggingface.co/ProprietaryLegal/V100-MegaSpeed-Honeypot-V-8-DeepSeek-V4.1-Flash-1214-EXL3-8x32GB-PP2xTP4)
 
-**The model files are on Hugging Face: [Volta 8X AmPLIfy, a mixed EXL3 and 4-bit quantization](https://huggingface.co/ProprietaryLegal/Volta-8X-AmPLIfy-DeepSeek-V4.1-Flash-1214-EXL3-8xV100-SXM2-PP2xTP4).** The scripts here download them.
+**The model files are on Hugging Face: [V100 Mega Speed Honeypot V-8, a mixed EXL3 and 4-bit quantization](https://huggingface.co/ProprietaryLegal/V100-MegaSpeed-Honeypot-V-8-DeepSeek-V4.1-Flash-1214-EXL3-8x32GB-PP2xTP4).** The scripts here download them.
 
 The engine is PLI Labs' copy of [1Cat-vLLM](https://github.com/1CatAI/1Cat-vLLM), the SM70 fork of vLLM; its whole source
 with every change of this build is in [`engine/src`](engine/src), the kernels are in [`kernels/`](kernels).
@@ -33,8 +33,8 @@ scripts/install.sh                                          # check, compiler, e
 You need eight V100-SXM2 32 GB on two NVLink boards of four, an NVIDIA driver from 550 to 580 and about 382 GB of drive
 ([what it needs](#what-it-needs)). The scripts fetch the rest from its publishers, with fixed versions and checksums: NVIDIA's
 compiler, the Python packages and the model (352 GB, from
-[this build's page](https://huggingface.co/ProprietaryLegal/Volta-8X-AmPLIfy-DeepSeek-V4.1-Flash-1214-EXL3-8xV100-SXM2-PP2xTP4) and
-[that of our twelve-card build](https://huggingface.co/ProprietaryLegal/Volta-12X-AmPLIfy-DeepSeek-V4.1-Flash-1214-NVFP4-12xV100-SXM2-PP3xTP4)).
+[this build's page](https://huggingface.co/ProprietaryLegal/V100-MegaSpeed-Honeypot-V-8-DeepSeek-V4.1-Flash-1214-EXL3-8x32GB-PP2xTP4) and
+[that of our twelve-card build](https://huggingface.co/ProprietaryLegal/V100-MegaSpeed-Honeypot-V-12-DeepSeek-V4.1-Flash-1214-NVFP4-12x32GB-PP3xTP4)).
 They build the engine and 79 kernel libraries. Each step alone, the settings and what to do when something fails: [RUNNING.md](RUNNING.md).
 
 If a kernel fails to build, gives wrong answers or runs slowly, see [LLM-README.md](LLM-README.md).
@@ -52,7 +52,7 @@ DeepSeek's 4-bit experts do not fit eight cards of 32 GB, so we made a mix of ou
   [Avifenesh/DeepSeek-V4.1-Flash-1214-EXL3-2.8bpw](https://huggingface.co/Avifenesh/DeepSeek-V4.1-Flash-1214-EXL3-2.8bpw) (MIT).
 - Which expert got which form was decided by how often public text asks for it and how much error the smaller form adds.
 
-How it was made and how close it is to the full model: [the model's page](https://huggingface.co/ProprietaryLegal/Volta-8X-AmPLIfy-DeepSeek-V4.1-Flash-1214-EXL3-8xV100-SXM2-PP2xTP4), [docs/quantization.md](docs/quantization.md) and [Quality](#quality) below. The programs, to make such
+How it was made and how close it is to the full model: [the model's page](https://huggingface.co/ProprietaryLegal/V100-MegaSpeed-Honeypot-V-8-DeepSeek-V4.1-Flash-1214-EXL3-8x32GB-PP2xTP4), [docs/quantization.md](docs/quantization.md) and [Quality](#quality) below. The programs, to make such
 encodings for another kind of text: [`convert/experts`](convert/experts/). Dense weights, Engram tables and drafter come from
 [LibertAIDAI/DeepSeek-V4.1-Flash-1214-NVFP4](https://huggingface.co/LibertAIDAI/DeepSeek-V4.1-Flash-1214-NVFP4) (MIT). All of it is made from
 [deepseek-ai/DeepSeek-V4.1-Flash-1214](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214).
