@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cerrno>
 #include <chrono>
 #include <cstdint>
@@ -33,9 +34,15 @@ constexpr U maximum = 4092 * 24, rows = 4098;
 static Row tables[2][rows], output[2][maximum];
 alignas(64) static U control[2][8 + 4 * (maximum + 8)];
 
+static std::atomic<bool> interrupt_probe{false}, interrupt_read{false};
+
 // Give each batch both hits and misses, independent of page residency. Only
 // the NOWAIT decision is simulated; both paths copy bytes from the real file.
 extern "C" ssize_t __wrap_preadv2(int fd, const iovec* parts, int n, off_t pos, int flags) {
+  if (interrupt_probe.exchange(false)) {
+    errno = EINTR;
+    return -1;
+  }
   if ((flags & RWF_NOWAIT) && (pos / sizeof(Row)) % 2) {
     errno = EAGAIN;
     return -1;
@@ -47,6 +54,10 @@ extern "C" ssize_t __wrap_preadv2(int fd, const iovec* parts, int n, off_t pos, 
 // the read-only source and its metadata untouched, even in the error test.
 extern "C" ssize_t __real_pread(int, void*, size_t, off_t);
 extern "C" ssize_t __wrap_pread(int fd, void* buf, size_t len, off_t pos) {
+  if (interrupt_read.exchange(false)) {
+    errno = EINTR;
+    return -1;
+  }
   constexpr off_t end = sizeof(tables) - 1;
   if (pos >= end) return 0;
   return __real_pread(fd, buf, std::min<size_t>(len, end - pos), pos);
@@ -175,10 +186,23 @@ static void exercise(Open open, int fd) {
   reader.check(1, ids, "short read");
 }
 
+static void immutable_source(int fd) {
+  Reader reader(v41lk23_engram_open_ssd, fd);
+  const auto ids = batch(144);
+  interrupt_probe = true;
+  interrupt_read = true;
+  reader.both(ids);
+  require(!interrupt_probe && !interrupt_read, "did not exercise interrupted reads");
+  require(!fchmod(fd, 0600), "change permissions");
+  reader.submit(0, ids);  // even a full set of cache hits must check the source
+  reader.check(0, ids, "source changed");
+}
+
 int main() try {
   int fd = make_tables();
   exercise(v41lk23_engram_open, fd);
   exercise(v41lk23_engram_open_ssd, fd);
+  immutable_source(fd);
   close(fd);
   return 0;
 } catch (const std::exception& e) {
