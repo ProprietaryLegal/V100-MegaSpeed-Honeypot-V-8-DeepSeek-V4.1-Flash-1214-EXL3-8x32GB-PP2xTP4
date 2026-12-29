@@ -30,7 +30,7 @@ sudo apt-get install -y $(cat config/apt-packages.txt)
 scripts/install.sh                                          # check, compiler, engine, model, start, smoke test
 ```
 
-You need eight V100-SXM2 32 GB on two NVLink boards of four, an NVIDIA driver from 550 to 580 and about 382 GB of drive
+You need eight V100-SXM2 32 GB on two NVLink boards of four, an NVIDIA driver from 550 to 580 and about 382 GB on an SSD, best an NVMe
 ([what it needs](#what-it-needs)). The scripts fetch the rest from its publishers, with fixed versions and checksums: NVIDIA's
 compiler, the Python packages and the model (352 GB, from
 [this build's page](https://huggingface.co/ProprietaryLegal/V100-MegaSpeed-Honeypot-V-8-DeepSeek-V4.1-Flash-1214-EXL3-8x32GB-PP2xTP4) and
@@ -222,11 +222,12 @@ a kit, [`kit/EXL3-8CARD-over-PP3KIT23`](kit/EXL3-8CARD-over-PP3KIT23/). It stays
 
 ## Related builds and research
 
-[DeepSeek Megaspeed Honeypot V-12](https://github.com/ProprietaryLegal/V100-MegaSpeed-Honeypot-V-12-DeepSeek-V4.1-Flash-1214-NVFP4-12x32GB-PP3xTP4) ·
+The same model on [four cards](https://github.com/ProprietaryLegal/V100-MegaSpeed-Honeypot-V-4-DeepSeek-V4.1-Flash-1214-NVFP4-RAM-4x32GB-TP4) and on [twelve](https://github.com/ProprietaryLegal/V100-MegaSpeed-Honeypot-V-12-DeepSeek-V4.1-Flash-1214-NVFP4-12x32GB-PP3xTP4).
+Earlier builds on eight cards, for DeepSeek's October model (1017) and superseded by this one:
 [Volta Max uPLIft](https://github.com/ProprietaryLegal/Volta-Max-uPLIft-FP4-DeepSeek-V4.1-Flash-1017-NVFP4-8xV100-SXM2-PP2xTP4) ·
 [Volta Full NVFP4](https://github.com/ProprietaryLegal/Volta-Full-NVFP4-DeepSeek-V4.1-Flash-8xV100) ·
-[Volta sPLIt](https://github.com/ProprietaryLegal/V100-MegaSpeed-Honeypot-V-8-DeepSeek-V4.1-Flash-1214-EXL3-8x32GB-PP2xTP4/tree/volta-split-1017) ·
-[volta-v100-research](https://github.com/ProprietaryLegal/volta-v100-research)
+[Volta sPLIt](https://github.com/ProprietaryLegal/V100-MegaSpeed-Honeypot-V-8-DeepSeek-V4.1-Flash-1214-EXL3-8x32GB-PP2xTP4/tree/volta-split-1017).
+Research: [volta-v100-research](https://github.com/ProprietaryLegal/volta-v100-research)
 
 ## Work with PLI Labs
 
