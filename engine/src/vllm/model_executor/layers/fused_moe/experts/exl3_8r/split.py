@@ -41,6 +41,7 @@ class SplitBanks:
     root: Path
     plan: str  # digest of the plan they follow, the whole banks' own
     left_out: Mapping[int, frozenset[int]]  # a layer: its experts that lie in no bank, since they are held natively
+    sha256: Mapping[int, tuple[str, ...]]  # keep the index digests for the single-pass loader
 
 
 def receipts(root: Path, layer: int) -> list[str]:
@@ -74,6 +75,7 @@ def parse(root: Path, whole: Path, boards: str) -> SplitBanks:
     """``whole``: the folder of whole banks that the other layers come from. Both must follow one plan."""
     plan = digest(whole / PLAN)
     left_out: dict[int, frozenset[int]] = {}
+    sha256: dict[int, tuple[str, ...]] = {}
     for board in boards:
         path = index_path(root, board)
         data = json.loads(path.read_bytes())
@@ -85,7 +87,8 @@ def parse(root: Path, whole: Path, boards: str) -> SplitBanks:
         if data["sha256"] != {str(layer): receipts(root, layer) for layer in found}:
             raise ValueError(f"{path}: other files than those it names")
         left_out |= found
-    return SplitBanks(root, plan, left_out)
+        sha256.update({layer: tuple(data["sha256"][str(layer)]) for layer in found})
+    return SplitBanks(root, plan, left_out, sha256)
 
 
 def blocks(expert: int, rank: int) -> range:
