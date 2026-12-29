@@ -26,6 +26,8 @@ from torch.distributed import ProcessGroup, barrier
 
 from vllm.logger import init_logger
 
+from .v41_wait import WAIT_SECONDS
+
 logger = init_logger(__name__)
 
 WIDTH: Final = 5120
@@ -34,7 +36,6 @@ SUM_ROWS: Final = 820  # NCCL adds from here up; below, the engine's own kernel
 GATHER_ROWS: Final = 768
 CHANNELS: Final = 12
 PIECES: Final = 48
-WAIT_SECONDS: Final = 120
 _CLOCK_HZ: Final = 1_530_000_000
 _LIBRARY: Final = Path(__file__).with_name("v41lk23_exchange.so")
 # ((first + second) + third) + fourth: third and fourth card, first and second are the

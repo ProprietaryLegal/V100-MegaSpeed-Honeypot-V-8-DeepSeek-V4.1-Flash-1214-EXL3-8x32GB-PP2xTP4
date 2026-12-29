@@ -30,6 +30,7 @@ from torch.distributed import ProcessGroup, ReduceOp, barrier, get_rank, get_wor
 from vllm.logger import init_logger
 
 from .v41_rows_exchange import RowsExchange, split_width
+from .v41_wait import WAIT_SECONDS
 
 if TYPE_CHECKING:
     from vllm.distributed.device_communicators.pynccl import PyNcclCommunicator
@@ -39,7 +40,6 @@ logger = init_logger(__name__)
 KNOB: Final = "VLLM_V41_BOARD"
 CARDS: Final = 4
 UNIT: Final = 16  # bytes a thread moves; a sum's parts are whole units
-WAIT_SECONDS: Final = 120
 _CLOCK_HZ: Final = 1_530_000_000
 _LIBRARY: Final = Path(__file__).with_name("v41board.so")
 # For each of the up to 48 pieces the third card and 4 * the fourth: ((a + b) + third) + fourth.

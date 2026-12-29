@@ -36,11 +36,11 @@ import torch
 import torch.distributed as dist
 
 from vllm.distributed.device_communicators.cuda_wrapper import CudaRTLibrary
+from vllm.model_executor.kernels.v41_wait import WAIT_SECONDS
 
 SLOTS: Final = 8
 ROWS: Final = 6
 BACK_BYTES: Final = 128
-WAIT_SECONDS: Final = 120
 ENGRAM_ROW_WORDS: Final = 864  # contract.py's, one packed row
 _CLOCK_HZ: Final = 1_530_000_000
 _PAGE: Final = 4096

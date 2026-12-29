@@ -26,6 +26,8 @@ from torch import Tensor
 from vllm import envs
 from vllm.logger import init_logger
 
+from .v41_wait import WAIT_SECONDS
+
 if TYPE_CHECKING:
     from .v41_index_long import IndexLong
     from .v41_index_packed import IndexPacked
@@ -34,7 +36,6 @@ if TYPE_CHECKING:
 logger = init_logger(__name__)
 
 KNOB: Final = "VLLM_V41_INDEX_PUSH"
-WAIT_SECONDS: Final = 120
 MIN_ROWS: Final = 256
 MAX_ROWS: Final = 1024
 MIN_KEYS: Final = 8192
