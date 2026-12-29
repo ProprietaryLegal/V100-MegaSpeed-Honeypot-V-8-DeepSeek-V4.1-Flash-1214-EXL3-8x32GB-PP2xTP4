@@ -4,6 +4,8 @@ Copyright 2026 Proprietary Legal Intelligence LLC
 Original PLI Labs code and documentation are licensed under Apache-2.0 (LICENSE; also LICENSES/Apache-2.0.txt).
 
 Third-party material in this tree:
+- The optional SSD changes to kernels/v41lk23/engram_reader.{h,cpp} and the engine, including exl3_8r/ssd.py,
+  and the corresponding reader tests are contributed by SwampMechanism (Apache-2.0).
 - engine/src/: a modified copy of 1CatAI/1Cat-vLLM, itself a fork of vllm-project/vllm (both Apache-2.0), with the work of others under
   their own licences. engine/NOTICE names each part, engine/LICENSES/ holds the licence texts and the list of changed and added files.
 - kernels/exl3/: the sources described below for kit/*/csrc/ and later ones made from them, with the same origins; exl3_native.cu and

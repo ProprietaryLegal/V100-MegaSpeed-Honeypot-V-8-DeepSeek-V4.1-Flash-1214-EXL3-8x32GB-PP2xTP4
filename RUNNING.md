@@ -64,6 +64,28 @@ the memory limit of a card, the number of compilers. The two other files are the
 
 The server listens on `127.0.0.1:8000` and has no password. If you open it to a network, put something in front that asks for one.
 
+### Optional SSD readers
+
+These two switches are independent and off by default. Rebuild the engine and libraries with `scripts/build.sh` after
+updating the sources. Put the switches in `config/engine.env`, **not** in the calling shell (`scripts/engine_env.sh`
+clears inherited `VLLM_*` variables). Run `scripts/check.sh --quick` and restart the server after changing the file.
+
+- `VLLM_V41_ENGRAM_SSD=1` needs `VLLM_V41_ENGRAM_QUICK=1`. Use an immutable `engram.bin`: stop the server, finish
+  downloading or converting it, then remove the file's write bits (`chmod a-w /path/to/model/engram.bin`). Do not
+  replace or edit it while serving. Writable files are rejected, not silently cached. For six-token rounds the reader
+  remembers up to 131,072 rows per table (under 39 MiB total for the two banks) and overlaps misses. A complete
+  mapping still wins; the separate chunk reader and other request sizes are unchanged. This is for machines that
+  cannot keep the whole table in memory. It does not guarantee fewer physical reads.
+- `VLLM_V41_EXL3_SSD=1` needs split banks (`VLLM_V41_EXL3_SPLIT=yp` in this build). The workers stream the packed
+  words to the cards while verifying the files, instead of first reading the whole file for its digest. The separate
+  six-reader warm-up in `scripts/start.sh` stands down. The native experts and inference kernels do not change.
+  Each rank reuses four 16 MiB pinned buffers and hints up to 176 MiB ahead in the file. The regular loader handles
+  layers that still need experts removed. Streaming may not help when the files are already cached.
+
+To revert, remove the corresponding line and restart. No checkpoint conversion is needed. For a comparison, keep
+clocks, power limits and the model fixed. Report time to `/health` and drive bytes separately from decode latency,
+and distinguish new inputs from repeats. The published speed tables do not measure these switches.
+
 ## The cards
 
 `scripts/cards.py` finds the two boards by their NVLink connections and prints the eight cards in stage order; `CARDS=` in the
