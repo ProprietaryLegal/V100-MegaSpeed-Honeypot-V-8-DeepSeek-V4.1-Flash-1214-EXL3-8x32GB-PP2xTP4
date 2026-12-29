@@ -4,8 +4,8 @@ Standard library only. make_model_pages.py --check changes nothing and ends with
 import json, pathlib, sys
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif"
-THEMES = {"light": dict(surface="#fcfcfb", ink="#1a1a19", ink2="#5c5b56", grid="#e4e3df", bar="#2a78d6", soft="#9cc1ec"),
-          "dark": dict(surface="#1a1a19", ink="#f0efec", ink2="#c3c2b7", grid="#34332f", bar="#3987e5", soft="#24507f")}
+# PLI Labs' maize and blue, the same on a light and on a dark page
+THEMES = {name: dict(surface="#00274c", ink="#ffffff", ink2="#b9cbe0", grid="#1f4b7a", bar="#ffcb05", soft="#4f9be6") for name in ("light", "dark")}
 d = json.loads((ROOT / "docs/quantization.json").read_text())
 x, q = d["experts"], d["quality"]
 OWED = "@QUALITY@"

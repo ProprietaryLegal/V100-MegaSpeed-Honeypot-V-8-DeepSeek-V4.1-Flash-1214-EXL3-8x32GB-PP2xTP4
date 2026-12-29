@@ -4,8 +4,8 @@ make_pages.py --check changes nothing and ends with 1 if a page does not say wha
 import json, pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif"
-THEMES = {"light": dict(surface="#fcfcfb", ink="#1a1a19", ink2="#5c5b56", grid="#d5d4cf", bar="#2a78d6"),
-          "dark": dict(surface="#1a1a19", ink="#f0efec", ink2="#c3c2b7", grid="#4a4944", bar="#3987e5")}
+# PLI Labs' maize and blue, the same on a light and on a dark page
+THEMES = {name: dict(surface="#00274c", ink="#ffffff", ink2="#b9cbe0", grid="#1f4b7a", bar="#ffcb05") for name in ("light", "dark")}
 d = json.loads((ROOT / "docs/speed.json").read_text())
 c, reads, turns, writing, chats, full = (d[k] for k in ("conditions", "reads", "turns", "writing", "chats", "four_full_slots"))
 watts, memory = c["power_w_by_stage"], c["memory_clock_mhz_by_stage"]

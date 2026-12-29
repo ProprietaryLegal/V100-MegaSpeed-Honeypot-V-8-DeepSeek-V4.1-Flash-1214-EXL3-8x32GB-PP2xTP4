@@ -1,45 +1,45 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="880" height="390" viewBox="0 0 880 390" role="img" aria-label="Seconds to the first token by prompt length, and writing speed">
-<rect width="880" height="390" fill="#1a1a19"/>
-<text x="24.0" y="34.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="18" fill="#f0efec" text-anchor="start" font-weight="600">DeepSeek-V4.1-Flash-1214 on eight V100s: one request</text>
-<text x="24.0" y="57.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" fill="#c3c2b7" text-anchor="start" font-weight="normal">Eight V100-SXM2 32 GB, 230 W on the first four cards, 185 W on the other four, public text</text>
-<text x="24.0" y="94.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" fill="#f0efec" text-anchor="start" font-weight="600">Seconds to the first token (lower is better)</text>
-<line x1="24" x2="514" y1="312" y2="312" stroke="#4a4944"/>
-<path d="M47.0,312 V311.4 Q47.0,310.9 47.6,310.9 H70.4 Q71.0,310.9 71.0,311.4 V312 Z" fill="#3987e5"/>
-<text x="59.0" y="304.9" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#f0efec" text-anchor="middle" font-weight="normal">0.3</text>
-<text x="59.0" y="330.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#c3c2b7" text-anchor="middle" font-weight="normal">1,024</text>
-<path d="M117.0,312 V308.1 Q117.0,304.1 120.9,304.1 H137.1 Q141.0,304.1 141.0,308.1 V312 Z" fill="#3987e5"/>
-<text x="129.0" y="298.1" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#f0efec" text-anchor="middle" font-weight="normal">2.1</text>
-<text x="129.0" y="330.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#c3c2b7" text-anchor="middle" font-weight="normal">16,384</text>
-<path d="M187.0,312 V294.1 Q187.0,290.1 191.0,290.1 H207.0 Q211.0,290.1 211.0,294.1 V312 Z" fill="#3987e5"/>
-<text x="199.0" y="284.1" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#f0efec" text-anchor="middle" font-weight="normal">5.7</text>
-<text x="199.0" y="330.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#c3c2b7" text-anchor="middle" font-weight="normal">61,440</text>
-<path d="M257.0,312 V284.6 Q257.0,280.6 261.0,280.6 H277.0 Q281.0,280.6 281.0,284.6 V312 Z" fill="#3987e5"/>
-<text x="269.0" y="274.6" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#f0efec" text-anchor="middle" font-weight="normal">8.2</text>
-<text x="269.0" y="330.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#c3c2b7" text-anchor="middle" font-weight="normal">94,208</text>
-<path d="M327.0,312 V273.4 Q327.0,269.4 331.0,269.4 H347.0 Q351.0,269.4 351.0,273.4 V312 Z" fill="#3987e5"/>
-<text x="339.0" y="263.4" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#f0efec" text-anchor="middle" font-weight="normal">11.2</text>
-<text x="339.0" y="330.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#c3c2b7" text-anchor="middle" font-weight="normal">128,000</text>
-<path d="M397.0,312 V223.4 Q397.0,219.4 401.0,219.4 H417.0 Q421.0,219.4 421.0,223.4 V312 Z" fill="#3987e5"/>
-<text x="409.0" y="213.4" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#f0efec" text-anchor="middle" font-weight="normal">24.2</text>
-<text x="409.0" y="330.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#c3c2b7" text-anchor="middle" font-weight="normal">252,000</text>
-<path d="M467.0,312 V137.4 Q467.0,133.4 471.0,133.4 H487.0 Q491.0,133.4 491.0,137.4 V312 Z" fill="#3987e5"/>
-<text x="479.0" y="127.4" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#f0efec" text-anchor="middle" font-weight="normal">46.8</text>
-<text x="479.0" y="330.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#c3c2b7" text-anchor="middle" font-weight="normal">420,000</text>
-<text x="269.0" y="350.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#c3c2b7" text-anchor="middle" font-weight="normal">prompt read cold, tokens; the row with the most help</text>
-<text x="566.0" y="94.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" fill="#f0efec" text-anchor="start" font-weight="600">Writing, tokens per second (higher is better)</text>
-<line x1="566" x2="856" y1="312" y2="312" stroke="#4a4944"/>
-<path d="M590.2,312 V141.7 Q590.2,137.7 594.2,137.7 H610.2 Q614.2,137.7 614.2,141.7 V312 Z" fill="#3987e5"/>
-<text x="602.2" y="131.7" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#f0efec" text-anchor="middle" font-weight="normal">239</text>
-<text x="602.2" y="330.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#c3c2b7" text-anchor="middle" font-weight="normal">1,024</text>
-<path d="M662.8,312 V139.1 Q662.8,135.1 666.8,135.1 H682.8 Q686.8,135.1 686.8,139.1 V312 Z" fill="#3987e5"/>
-<text x="674.8" y="129.1" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#f0efec" text-anchor="middle" font-weight="normal">242</text>
-<text x="674.8" y="330.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#c3c2b7" text-anchor="middle" font-weight="normal">61,440</text>
-<path d="M735.2,312 V137.4 Q735.2,133.4 739.2,133.4 H755.2 Q759.2,133.4 759.2,137.4 V312 Z" fill="#3987e5"/>
-<text x="747.2" y="127.4" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#f0efec" text-anchor="middle" font-weight="normal">245</text>
-<text x="747.2" y="330.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#c3c2b7" text-anchor="middle" font-weight="normal">128,000</text>
-<path d="M807.8,312 V148.2 Q807.8,144.2 811.8,144.2 H827.8 Q831.8,144.2 831.8,148.2 V312 Z" fill="#3987e5"/>
-<text x="819.8" y="138.2" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#f0efec" text-anchor="middle" font-weight="normal">230</text>
-<text x="819.8" y="330.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#c3c2b7" text-anchor="middle" font-weight="normal">252,000</text>
-<text x="711.0" y="350.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#c3c2b7" text-anchor="middle" font-weight="normal">tokens before the answer; greedy, mean of four kinds of text</text>
-<text x="24.0" y="378.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="10.5" fill="#c3c2b7" text-anchor="start" font-weight="normal">2026-12-26. Mean of the runs, lengths rounded. Every number: docs/measurements.md</text>
+<rect width="880" height="390" fill="#00274c"/>
+<text x="24.0" y="34.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="18" fill="#ffffff" text-anchor="start" font-weight="600">DeepSeek-V4.1-Flash-1214 on eight V100s: one request</text>
+<text x="24.0" y="57.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" fill="#b9cbe0" text-anchor="start" font-weight="normal">Eight V100-SXM2 32 GB, 230 W on the first four cards, 185 W on the other four, public text</text>
+<text x="24.0" y="94.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" fill="#ffffff" text-anchor="start" font-weight="600">Seconds to the first token (lower is better)</text>
+<line x1="24" x2="514" y1="312" y2="312" stroke="#1f4b7a"/>
+<path d="M47.0,312 V311.4 Q47.0,310.9 47.6,310.9 H70.4 Q71.0,310.9 71.0,311.4 V312 Z" fill="#ffcb05"/>
+<text x="59.0" y="304.9" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="normal">0.3</text>
+<text x="59.0" y="330.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#b9cbe0" text-anchor="middle" font-weight="normal">1,024</text>
+<path d="M117.0,312 V308.1 Q117.0,304.1 120.9,304.1 H137.1 Q141.0,304.1 141.0,308.1 V312 Z" fill="#ffcb05"/>
+<text x="129.0" y="298.1" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="normal">2.1</text>
+<text x="129.0" y="330.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#b9cbe0" text-anchor="middle" font-weight="normal">16,384</text>
+<path d="M187.0,312 V294.1 Q187.0,290.1 191.0,290.1 H207.0 Q211.0,290.1 211.0,294.1 V312 Z" fill="#ffcb05"/>
+<text x="199.0" y="284.1" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="normal">5.7</text>
+<text x="199.0" y="330.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#b9cbe0" text-anchor="middle" font-weight="normal">61,440</text>
+<path d="M257.0,312 V284.6 Q257.0,280.6 261.0,280.6 H277.0 Q281.0,280.6 281.0,284.6 V312 Z" fill="#ffcb05"/>
+<text x="269.0" y="274.6" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="normal">8.2</text>
+<text x="269.0" y="330.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#b9cbe0" text-anchor="middle" font-weight="normal">94,208</text>
+<path d="M327.0,312 V273.4 Q327.0,269.4 331.0,269.4 H347.0 Q351.0,269.4 351.0,273.4 V312 Z" fill="#ffcb05"/>
+<text x="339.0" y="263.4" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="normal">11.2</text>
+<text x="339.0" y="330.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#b9cbe0" text-anchor="middle" font-weight="normal">128,000</text>
+<path d="M397.0,312 V223.4 Q397.0,219.4 401.0,219.4 H417.0 Q421.0,219.4 421.0,223.4 V312 Z" fill="#ffcb05"/>
+<text x="409.0" y="213.4" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="normal">24.2</text>
+<text x="409.0" y="330.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#b9cbe0" text-anchor="middle" font-weight="normal">252,000</text>
+<path d="M467.0,312 V137.4 Q467.0,133.4 471.0,133.4 H487.0 Q491.0,133.4 491.0,137.4 V312 Z" fill="#ffcb05"/>
+<text x="479.0" y="127.4" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="normal">46.8</text>
+<text x="479.0" y="330.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#b9cbe0" text-anchor="middle" font-weight="normal">420,000</text>
+<text x="269.0" y="350.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#b9cbe0" text-anchor="middle" font-weight="normal">prompt read cold, tokens; the row with the most help</text>
+<text x="566.0" y="94.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" fill="#ffffff" text-anchor="start" font-weight="600">Writing, tokens per second (higher is better)</text>
+<line x1="566" x2="856" y1="312" y2="312" stroke="#1f4b7a"/>
+<path d="M590.2,312 V141.7 Q590.2,137.7 594.2,137.7 H610.2 Q614.2,137.7 614.2,141.7 V312 Z" fill="#ffcb05"/>
+<text x="602.2" y="131.7" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="normal">239</text>
+<text x="602.2" y="330.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#b9cbe0" text-anchor="middle" font-weight="normal">1,024</text>
+<path d="M662.8,312 V139.1 Q662.8,135.1 666.8,135.1 H682.8 Q686.8,135.1 686.8,139.1 V312 Z" fill="#ffcb05"/>
+<text x="674.8" y="129.1" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="normal">242</text>
+<text x="674.8" y="330.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#b9cbe0" text-anchor="middle" font-weight="normal">61,440</text>
+<path d="M735.2,312 V137.4 Q735.2,133.4 739.2,133.4 H755.2 Q759.2,133.4 759.2,137.4 V312 Z" fill="#ffcb05"/>
+<text x="747.2" y="127.4" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="normal">245</text>
+<text x="747.2" y="330.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#b9cbe0" text-anchor="middle" font-weight="normal">128,000</text>
+<path d="M807.8,312 V148.2 Q807.8,144.2 811.8,144.2 H827.8 Q831.8,144.2 831.8,148.2 V312 Z" fill="#ffcb05"/>
+<text x="819.8" y="138.2" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="normal">230</text>
+<text x="819.8" y="330.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#b9cbe0" text-anchor="middle" font-weight="normal">252,000</text>
+<text x="711.0" y="350.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#b9cbe0" text-anchor="middle" font-weight="normal">tokens before the answer; greedy, mean of four kinds of text</text>
+<text x="24.0" y="378.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="10.5" fill="#b9cbe0" text-anchor="start" font-weight="normal">2026-12-26. Mean of the runs, lengths rounded. Every number: docs/measurements.md</text>
 </svg>
