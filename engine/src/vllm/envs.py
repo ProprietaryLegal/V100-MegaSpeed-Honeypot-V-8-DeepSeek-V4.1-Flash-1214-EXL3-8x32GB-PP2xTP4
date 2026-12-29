@@ -96,6 +96,7 @@ if TYPE_CHECKING:
     VLLM_V41_ENGRAM_QUARTER: bool = False
     VLLM_V41_ENGRAM_ASK_BESIDE: bool = False
     VLLM_V41_ENGRAM_QUICK: bool = False
+    VLLM_V41_ENGRAM_SSD: bool = False
     VLLM_V41_ENGRAM_MAPPED: bool = False
     VLLM_V41_START_SIDE: bool = False
     VLLM_V41_OPEN6: bool = False
@@ -2688,6 +2689,16 @@ environment_variables: dict[str, Callable[[], Any]] = {
     "VLLM_V41_ENGRAM_QUICK": env_var(
         lambda: env_with_choices("VLLM_V41_ENGRAM_QUICK", "0", ["0", "1"])() == "1",
         description="Read a decode round's Engram rows without waking a thread pool.",
+        category="experimental",
+        declared_default="False",
+        effective_default="False",
+        automatic_conditions=(),
+        acceleration_paths=("DeepSeek V4.1 V100 kernels",),
+        user_visible=False,
+    ),
+    "VLLM_V41_ENGRAM_SSD": env_var(
+        lambda: env_with_choices("VLLM_V41_ENGRAM_SSD", "0", ["0", "1"])() == "1",
+        description="Reuse rows and overlap missed reads on immutable, unmapped Engram tables. Needs VLLM_V41_ENGRAM_QUICK.",
         category="experimental",
         declared_default="False",
         effective_default="False",
