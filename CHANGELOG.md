@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-29: two optional readers for machines with little memory
+
+By [SwampMechanism](https://github.com/SwampMechanism) ([#2](https://github.com/ProprietaryLegal/V100-MegaSpeed-Honeypot-V-8-DeepSeek-V4.1-Flash-1214-EXL3-8x32GB-PP2xTP4/pull/2)). Both are off by default; without them nothing changes.
+
+- `VLLM_V41_ENGRAM_SSD=1` keeps Engram rows it has read and asks the drive for missing ones together. For machines that cannot hold the 110 GB of Engram tables in memory.
+- `VLLM_V41_EXL3_SSD=1` checks the expert files while they go to the cards, instead of reading each once for its checksum and once more for the card.
+
+How to switch them on, and what we measured without cards: [RUNNING.md](RUNNING.md#optional-ssd-readers). We have not run them on our cards yet. To pick up the change: `git pull`, `scripts/stop.sh`, then
+`scripts/install.sh`. The model files are the same.
+
 ## 2026-12-29: no endless wait behind clients that never pause
 
 - **A long prompt beside clients that never pause.** Every newcomer went first, so a long prompt could wait as long as the others went on. Now it lets four newcomers pass, as many as there are chats at

@@ -93,6 +93,10 @@ conversion is needed. The scripts never change the permissions of `engram.bin` f
 clocks, power limits and the model fixed. Report time to `/health` and drive bytes separately from decode latency,
 and distinguish new inputs from repeats. The published speed tables do not measure these switches.
 
+What we measured without cards, on one NVMe drive, on 2026-12-29: a round whose 144 rows all had to come from the drive took 1.1 to 1.2 ms
+instead of 2.1 to 2.3, rows asked for again 0.02 ms instead of 0.15, new rows that lay in memory as long as before. Eight processes read
+17.9 GB of expert files in 5.8 to 6.1 s instead of 7.8 to 8.1 with the warm-up beside them. What a running server gains we have not measured.
+
 ## The cards
 
 `scripts/cards.py` finds the two boards by their NVLink connections and prints the eight cards in stage order; `CARDS=` in the

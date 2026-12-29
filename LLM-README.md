@@ -2123,6 +2123,8 @@ Collective reference from NVIDIA NCCL, BSD-3-Clause.
 
 **Switch** `VLLM_V41_ENGRAM_QUICK=1` selects `v41lk23_engram` over `SharedEngramReader`.
 `ENGRAM_MAPPED=1` requests resident file mappings.
+`ENGRAM_SSD=1` opens the same library through `v41lk23_engram_open_ssd`: unmapped rounds of 144 rows keep one bank of rows a table and ask for missing rows together.
+It takes read-only files and stops when one changes.
 Additional chunk readers require the quick path and load `v41bt23_engram`.
 The profile leaves `READ_SLICES` off.
 
@@ -2147,9 +2149,11 @@ A refused mapping leaves file reads in use.
 
 **Proof** Compare returned bytes with file rows for both tables and check that a missing page stops the reader.
 Reject a scratch build that uses table zero twice or loses the final batch.
+`tests/engram_reader.cpp` compares the bytes for both entry points, for the SSD one with more rows than a bank holds.
 
 **Credit** PLI Labs and vLLM contributors, Apache-2.0.
 The reader adapts squibloads’ 1CatAI proposal #1342.
+The SSD path is SwampMechanism’s (#2).
 DeepSeek’s Engram design is MIT.
 
 ### v41astra_ops

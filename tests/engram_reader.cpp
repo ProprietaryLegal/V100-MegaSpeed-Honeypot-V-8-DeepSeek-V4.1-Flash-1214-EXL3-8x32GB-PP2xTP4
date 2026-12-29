@@ -30,7 +30,9 @@ void v41lk23_engram_counts(void*, U*);
 void v41lk23_engram_close(void*);
 }
 
-constexpr U maximum = 4092 * 24, rows = 4098;
+constexpr U maximum = 4092 * 24, bank = 131072;       // rows of a table that an SSD reader keeps
+constexpr U whole = 144 * 1400, rows = whole + 2;     // more than that, in whole rounds; the last two are for the error tests
+static_assert(whole > bank + bank / 2);
 static Row tables[2][rows], output[2][maximum];
 alignas(64) static U control[2][8 + 4 * (maximum + 8)];
 
@@ -71,7 +73,7 @@ static int make_tables() {
   for (U c : {0, 1})
     for (U id = 0; id < rows; ++id)
       for (U j = 0; j < sizeof(Row); ++j)
-        tables[c][id][j] = 89 * c + 7 * j + (id >> (8 * (j % 2)));
+        tables[c][id][j] = 89 * c + 7 * j + (id >> (8 * (j % 3)));
   char path[] = "tables-XXXXXX";
   int writer = mkstemp(path);
   require(writer >= 0 && write(writer, tables, sizeof(tables)) == sizeof(tables), "write tables");
@@ -186,6 +188,18 @@ static void exercise(Open open, int fd) {
   reader.check(1, ids, "short read");
 }
 
+// Every row twice, the second time in another order. By then a third of them has been thrown out again, and all of those still have their
+// filter bit: a bank that trusts the bit, or a place that keeps an old number, hands out another row's bytes.
+static void more_rows_than_a_bank_holds(int fd) {
+  Reader reader(v41lk23_engram_open_ssd, fd);
+  for (U step : {1, 7919})  // a prime: every row once
+    for (U first = 0; first < whole; first += 144) {
+      Ids ids(144);
+      for (U i = 0; i < ids.size(); ++i) ids[i] = (first + i) * step % whole;
+      reader.both(ids);
+    }
+}
+
 static void immutable_source(int fd) {
   Reader reader(v41lk23_engram_open_ssd, fd);
   const auto ids = batch(144);
@@ -202,6 +216,7 @@ int main() try {
   int fd = make_tables();
   exercise(v41lk23_engram_open, fd);
   exercise(v41lk23_engram_open_ssd, fd);
+  more_rows_than_a_bank_holds(fd);
   immutable_source(fd);
   close(fd);
   return 0;
