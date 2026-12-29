@@ -210,8 +210,8 @@ How the experts were made and chosen: [docs/quantization.md](docs/quantization.m
 - A chat goes on from its end. Asking the last question again, changing it, or going back to an earlier point reads the whole chat again (measured with a
   second question at the same place: all of about 21,000 tokens, against about 430 for the first). Up to three other chats in between did no harm.
 - One request a step: prompts sent together share one reading speed.
-- A long prompt can wait for a long time while other clients keep sending short prompts one after the other without a pause: each newcomer is read first. We saw
-  it with two clients that never paused, in a simulation of the scheduler; it was not measured on the cards. It is the first thing to be repaired in the next version.
+- A long prompt lets four newcomers go first; after that one piece of it, 4,092 tokens, is read before each further newcomer. So clients that never pause slow it down,
+  but it is read to its end. Seen with the real scheduler and stand-ins for the cards, not measured on the cards.
 - Hours of serving under load are not measured. A host reboot was not tested.
 
 ## Running it

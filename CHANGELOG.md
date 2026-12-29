@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-29: no endless wait behind clients that never pause
+
+- **A long prompt beside clients that never pause.** Every newcomer went first, so a long prompt could wait as long as the others went on. Now it lets four newcomers pass, as many as there are chats at
+  once. After that one piece of it is read before each further newcomer.
+- **Structured output.** Such an answer is still written with no other chat beside it, but now it takes its turn. Before, it went ahead of all who had come earlier, and an ordinary chat waited for as long as such
+  requests kept coming.
+
+The speeds stand: up to four chats that start together are read in the same order as before (300 random courses, 39,690 steps, not one different). Tested with the real scheduler and stand-ins for the cards, not on
+the cards. To pick up the change: `git pull`, `scripts/stop.sh`, then `scripts/install.sh`. The model files are the same.
+
 ## 2026-12-29: a card that stands still
 
 When one card stood still for more than two minutes and then went on, a few wrong words could go out before the server stopped. Now the other cards wait for it as long as the server

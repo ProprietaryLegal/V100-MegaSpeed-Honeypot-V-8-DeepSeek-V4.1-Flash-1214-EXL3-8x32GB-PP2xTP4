@@ -1788,11 +1788,12 @@ def may_admit(
 ) -> bool:
     """Whether a waiting request may be admitted now. Nothing joins an
     EXCLUSIVE request; an EXCLUSIVE request enters only an empty server; while
-    one waits, no GROUPED request is admitted (the server drains for it)."""
+    it is its turn (``exclusive_waiting``: of all that wait it has waited
+    longest), no GROUPED request is admitted (the server drains for it)."""
     if Admission.EXCLUSIVE in resident:
         return False
     if candidate is Admission.EXCLUSIVE:
-        return not resident
+        return not resident and exclusive_waiting
     return not exclusive_waiting
 
 
@@ -1904,6 +1905,9 @@ class V41SchedulerMultiSeq:
         # else () and ``turn`` names the one request.
         self.group: tuple[str, ...] = ()
         self.last_step: dict[str, int] = {}
+        # Of every request that was let in: how many were let in after it
+        # (_overtaken; a chunk of its prompt takes it back below that).
+        self.passed: dict[str, int] = {}
         self.turn: str | None = None  # a running request id, _WAITING or None
         self.last_turn_running = False
         self.waiting_backoff = False
@@ -2142,6 +2146,7 @@ class V41SchedulerMultiSeq:
         slices = self.slices
         assert slices is not None
         reading = [r for r in running if not self.is_decoding(r)]
+        reading, overtaken = self._overtaken_first(reading)
         tails = begun = False
         if self.turn_chunks:
             reading, tails, begun = self._tail_first(reading)
@@ -2156,6 +2161,7 @@ class V41SchedulerMultiSeq:
             and not (exclusive_waiting and (running or not slices.lanes.empty()))
             and not self.waiting_backoff
             and not tails
+            and not overtaken
         )
         if admit and (self.last_turn_running or not reading):
             return read_slices.Arriving()
@@ -2358,6 +2364,7 @@ class V41SchedulerMultiSeq:
         self.wide = 0
         running = list(running)
         candidates = [r for r in running if self.can_run(r, current_step)]
+        candidates, overtaken = self._overtaken_first(candidates)
         if self.prompt_end_hold and not self.sliced:
             candidates = self._hold_reads(running, candidates)
         self.passing = None
@@ -2439,6 +2446,8 @@ class V41SchedulerMultiSeq:
             # Only an already queued peer in a bounded burst may interrupt
             # the tail. Otherwise it is n steps or fewer from its token.
             admit = False
+        if overtaken:
+            admit = False  # it has let enough of them pass
         self.waiting_backoff = False
         self.prefill_turn = False
         self.holding_prefill = False
@@ -2802,6 +2811,34 @@ class V41SchedulerMultiSeq:
             any(self._tail_begun(r) for r in tails),
         )
 
+    def _overtaken(self, request: Request) -> bool:
+        """Since this request was let in, as many others were as there are
+        slots, and one of them since the last chunk of its prompt."""
+        return self.passed.get(request.request_id, 0) >= self.slots.num_slots
+
+    def _overtaken_first(
+        self, candidates: list[Request]
+    ) -> tuple[list[Request], bool]:
+        """A prompt that is being read lets newcomers pass, but not for good:
+        once it is overtaken, one chunk of it goes before each further one,
+        before the newcomers' opening steps and before the other prompts. Only
+        a tail that has begun is read to its end first. Chats that begin
+        together are too few to overtake one another: their order is as ever.
+        Returns the candidates and whether such a prompt is among them."""
+        overtaken = {
+            r.request_id
+            for r in candidates
+            if not self.is_decoding(r) and self._overtaken(r)
+        }
+        if not overtaken or (
+            self.turn_chunks and any(self._tail_begun(r) for r in candidates)
+        ):
+            return candidates, False
+        return (
+            [r for r in candidates if self.is_decoding(r) or r.request_id in overtaken],
+            True,
+        )
+
     def _hold_reads(
         self, running: list[Request], candidates: list[Request]
     ) -> list[Request]:
@@ -2819,7 +2856,9 @@ class V41SchedulerMultiSeq:
         reads = [
             r
             for r in candidates
-            if not self.is_decoding(r) and not (self.turn_chunks and self._in_tail(r))
+            if not self.is_decoding(r)
+            and not (self.turn_chunks and self._in_tail(r))
+            and not self._overtaken(r)
         ]
         if not reads:
             return candidates
@@ -2946,7 +2985,14 @@ class V41SchedulerMultiSeq:
                 f"{KNOB}: the scheduler scheduled {len(scheduled)} requests in "
                 "one step; V4.1 runs one request per step"
             )
+        if self.prefill_turn:
+            for req_id in scheduled:
+                self.passed[req_id] = min(
+                    self.passed.get(req_id, 0), self.slots.num_slots - 1
+                )
         for request in new_or_resumed:
+            self.passed = {req_id: n + 1 for req_id, n in self.passed.items()}
+            self.passed[request.request_id] = 0
             slot = self.slots.assign(request)
             if self.slots.log_prefix:
                 self.slots.log_admission(request, slot)
@@ -3005,6 +3051,7 @@ class V41SchedulerMultiSeq:
     def forget(self, req_id: str) -> None:
         self.large_group.discard(req_id)
         self.last_step.pop(req_id, None)
+        self.passed.pop(req_id, None)
         self.owed.pop(req_id, None)
         self.opening.pop(req_id, None)
         self.first_left.pop(req_id, None)
