@@ -96,6 +96,7 @@ if TYPE_CHECKING:
     VLLM_V41_ENGRAM_QUARTER: bool = False
     VLLM_V41_ENGRAM_ASK_BESIDE: bool = False
     VLLM_V41_ENGRAM_QUICK: bool = False
+    VLLM_V41_ENGRAM_SSD: bool = False
     VLLM_V41_ENGRAM_MAPPED: bool = False
     VLLM_V41_START_SIDE: bool = False
     VLLM_V41_OPEN6: bool = False
@@ -205,6 +206,7 @@ if TYPE_CHECKING:
     VLLM_V41_GROUP6: bool = False
     VLLM_V41_GROUP_PREFILL: bool = False
     VLLM_V41_EXL3: bool = False
+    VLLM_V41_EXL3_SSD: bool = False
     VLLM_V41_EXL3_NATIVE: str = ""
     VLLM_V41_EXL3_NATIVE_SIDE: bool = False
     VLLM_V41_EXPERT_DECODE: bool = False
@@ -2695,6 +2697,16 @@ environment_variables: dict[str, Callable[[], Any]] = {
         acceleration_paths=("DeepSeek V4.1 V100 kernels",),
         user_visible=False,
     ),
+    "VLLM_V41_ENGRAM_SSD": env_var(
+        lambda: env_with_choices("VLLM_V41_ENGRAM_SSD", "0", ["0", "1"])() == "1",
+        description="Reuse rows and overlap missed reads on immutable, unmapped Engram tables. Needs VLLM_V41_ENGRAM_QUICK.",
+        category="experimental",
+        declared_default="False",
+        effective_default="False",
+        automatic_conditions=(),
+        acceleration_paths=("DeepSeek V4.1 V100 kernels",),
+        user_visible=False,
+    ),
     "VLLM_V41_ENGRAM_MAPPED": env_var(
         lambda: env_with_choices("VLLM_V41_ENGRAM_MAPPED", "0", ["0", "1"])() == "1",
         description="Copy Engram rows from a mapping of the tables' file instead of reading each by a call. Needs VLLM_V41_ENGRAM_QUICK.",
@@ -3818,6 +3830,16 @@ environment_variables: dict[str, Callable[[], Any]] = {
     "VLLM_V41_EXL3": env_var(
         lambda: env_with_choices("VLLM_V41_EXL3", "0", ["0", "1"])() == "1",
         description="Use resident EXL3 routed experts with the 1214 PP2 engine.",
+        category="experimental",
+        declared_default="False",
+        effective_default="False",
+        automatic_conditions=(),
+        acceleration_paths=("DeepSeek V4.1 V100 expert projections",),
+        user_visible=False,
+    ),
+    "VLLM_V41_EXL3_SSD": env_var(
+        lambda: env_with_choices("VLLM_V41_EXL3_SSD", "0", ["0", "1"])() == "1",
+        description="Stream split EXL3 words into their final device storage while checking the bank digest.",
         category="experimental",
         declared_default="False",
         effective_default="False",

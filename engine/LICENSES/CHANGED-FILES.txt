@@ -227,6 +227,7 @@ vllm/model_executor/layers/fused_moe/experts/exl3_8r/prefill.py
 vllm/model_executor/layers/fused_moe/experts/exl3_8r/runtime.py
 vllm/model_executor/layers/fused_moe/experts/exl3_8r/send6.py
 vllm/model_executor/layers/fused_moe/experts/exl3_8r/split.py
+vllm/model_executor/layers/fused_moe/experts/exl3_8r/ssd.py
 vllm/model_executor/layers/fused_moe/experts/exl3_8r/stretch.py
 vllm/model_executor/layers/fused_moe/experts/expert_pack576.py
 vllm/model_executor/layers/fused_moe/experts/nvfp4_8r_group_plan.py

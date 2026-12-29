@@ -6,6 +6,9 @@ for 144 rows a table. The first reader wakes its whole pool for them and answers
 busy host takes milliseconds in about one round of four. This one (``kernels/v41lk23/engram_reader.h``) reads them itself and leaves
 to the pool only long requests and rows that are not in memory.
 
+VLLM_V41_ENGRAM_SSD=1: keep two bounded banks of rows from immutable tables and overlap misses on unmapped six-token rounds.
+The separate reader for prompt chunks never uses these banks.
+
 VLLM_V41_ENGRAM_MAPPED=1: the reader also maps the tables' file. A row is then a copy instead of a call into the kernel: 144 rows of the
 110 GB took 19 us and 260 us. The pages are entered behind the server's back, in some 12 s; until then rows are read by calls.
 """
@@ -22,6 +25,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, Protocol
 
+from vllm import envs
 from vllm.logger import init_logger
 
 logger = init_logger(__name__)
@@ -52,21 +56,25 @@ class QuickEngramReader:
         if hashlib.sha256(library.read_bytes()).hexdigest() != expected:
             raise RuntimeError(f"VLLM_V41_ENGRAM_QUICK library digest mismatch at {library}")
         lib, p, n, s = ct.CDLL(str(library)), ct.c_void_p, ct.c_uint64, ct.c_char_p
-        lib.v41lk23_engram_open.argtypes = [n, n, n, n, n, p, p, p, n, n, s, n]
-        lib.v41lk23_engram_open.restype = p
+        ssd = library == _LIBRARY and envs.VLLM_V41_ENGRAM_SSD
+        open_reader = lib.v41lk23_engram_open_ssd if ssd else lib.v41lk23_engram_open
+        open_reader.argtypes = [n, n, n, n, n, p, p, p, n, n, s, n]
+        open_reader.restype = p
         for name, args in (("stop", [p]), ("close", [p]), ("error", [p, s, n]), ("counts", [p, p])):
             call = getattr(lib, f"v41lk23_engram_{name}")
             call.argtypes, call.restype = args, None
         self._lib = lib
         first, second = tables
         text = ct.create_string_buffer(256)
-        self._reader = lib.v41lk23_engram_open(
+        self._reader = open_reader(
             data, size, control, maximum, row_bytes, (ct.c_int * 2)(first.fd, second.fd), (n * 2)(first.offset, second.offset),
             (n * 2)(first.rows, second.rows), timeout_ns, HELPERS, text, len(text),
         )
         if self._reader is None:
             raise RuntimeError(f"VLLM_V41_ENGRAM_QUICK: {text.value.decode()}")
         logger.info("VLLM_V41_ENGRAM_QUICK=1 active (%d helpers for long or uncached requests, %s)", HELPERS, library.stem)
+        if ssd:
+            logger.info("VLLM_V41_ENGRAM_SSD=1 active for unmapped rounds of 144 rows")
 
     def error(self) -> str:
         text = ct.create_string_buffer(256)

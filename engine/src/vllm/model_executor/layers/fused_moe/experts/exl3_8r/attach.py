@@ -3,20 +3,22 @@
 
 import logging
 from collections.abc import Iterable
+from contextlib import nullcontext
 
 import torch
 from torch import nn
 
+from vllm import envs
 from vllm.distributed import get_pp_group, get_tp_group
 from vllm.model_executor.layers.fused_moe.layer import FusedMoE
 from vllm.model_executor.layers.quantization.gguf_moe import GGUFNativeMoEMethod
 from vllm.models.deepseek_v41 import hc_quarter
 
-from . import held, pack, split, stretch
+from . import held, pack, split, ssd, stretch
 from .config import Config
 from .mixed import Mixed, NativeExperts, NativeWorkspace, WholeNative, library
 from .native_bank import read_records, without
-from .pack import H, INTER, LOCAL, read_bank
+from .pack import INTER, LOCAL, H, read_bank
 from .parts import Parts
 from .runtime import Experts, Workspace
 
@@ -41,6 +43,7 @@ class Uploader:
         self.mixed = self.whole = 0
         self.split = self.split_blocks = 0  # layers in parts; blocks of 128 hidden columns of them on this card
         self.room: stretch.Stretch | None = None
+        self._ring: ssd.Ring | None = None
 
     def in_parts(self, layer: int) -> bool:
         return self.cfg.split is not None and layer in self.cfg.split.left_out
@@ -61,7 +64,35 @@ class Uploader:
 
     def all_of(self, layers: Iterable[int]) -> dict[int, Experts | Parts | Mixed | WholeNative]:
         """With VLLM_V41_EXL3_STRETCH they lie end to end, or with 2 their large tensors; a layer uploaded later has pieces of its own."""
-        layers, least = list(layers), stretch.least()
+        layers = list(layers)
+        streamed = 0
+        if (
+            envs.VLLM_V41_EXL3_SSD
+            and self.cfg.split is not None
+            and self.workspace.device.type == "cuda"
+        ):
+            streamed = sum(
+                ssd.eligible(self.cfg.split, n, frozenset(self._natives(n)))
+                for n in layers
+            )
+        with (ssd.Ring(self.workspace.device) if streamed else nullcontext()) as ring:
+            self._ring = ring
+            try:
+                made = self._all_of(layers)
+            finally:
+                self._ring = None
+                self.room = None
+        if envs.VLLM_V41_EXL3_SSD:
+            logger.info(
+                "VLLM_V41_EXL3_SSD TP=%d: streamed split banks for %d of %d layers",
+                self.rank, streamed, len(layers),
+            )
+        return made
+
+    def _all_of(
+        self, layers: list[int]
+    ) -> dict[int, Experts | Parts | Mixed | WholeNative]:
+        least = stretch.least()
         if least is None:
             return {n: self.layer(n) for n in layers}
         sizes = {n: self.bytes_of(n, least) for n in layers}
@@ -72,7 +103,6 @@ class Uploader:
                 raise ValueError(f"{stretch.SWITCH}: layers to L{n} took {self.room.taken} bytes, {end} counted")
         what = "layers" if least == 0 else "layers' large tensors"
         logger.info("%s active TP=%d: %d %s in one piece of %.1f MiB", stretch.SWITCH, self.rank, len(layers), what, end / 2**20)
-        self.room = None
         return made
 
     def layer(self, layer: int) -> Experts | Parts | Mixed | WholeNative:
@@ -109,10 +139,18 @@ class Uploader:
         return made
 
     def _parts(self, layer: int) -> Parts:
-        cfg, rank, bits = self.cfg, self.rank, self.cfg.plan[layer]
-        assert cfg.split is not None
-        bank = split.read(cfg.split.root, layer, rank, bits, cfg.split.plan, cfg.split.left_out[layer])
-        made = Parts.upload(self.workspace, split.without(bank, bits, rank, frozenset(self._natives(layer))), self.room)
+        banks, rank, bits = self.cfg.split, self.rank, self.cfg.plan[layer]
+        assert banks is not None
+        gone = frozenset(self._natives(layer))
+        if self._ring is not None and ssd.eligible(banks, layer, gone):
+            bank, tr = self._ring.read(banks, layer, rank, bits, self.room)
+            made = Parts.upload(self.workspace, bank, self.room, tr=tr)
+        else:
+            bank = split.read(
+                banks.root, layer, rank, bits, banks.plan, banks.left_out[layer]
+            )
+            bank = split.without(bank, bits, rank, gone)
+            made = Parts.upload(self.workspace, bank, self.room)
         self.bank_bytes += made.nbytes
         self.split += 1
         self.split_blocks += int(made.blocks.sum())

@@ -85,6 +85,9 @@ def main() -> None:
     LIBC.prctl(1, signal.SIGKILL)  # PR_SET_PDEATHSIG: nothing of this outlives the launch, however that ends
     if os.getppid() != int(sys.argv[1]):
         return  # it ended before the line above
+    if os.environ.get("VLLM_V41_EXL3_SSD") == "1":
+        print("read ahead: the workers will request their own bounded windows", flush=True)
+        return
     try:
         for said in ahead(files(os.environ), available()):
             print("read ahead:", said, flush=True)

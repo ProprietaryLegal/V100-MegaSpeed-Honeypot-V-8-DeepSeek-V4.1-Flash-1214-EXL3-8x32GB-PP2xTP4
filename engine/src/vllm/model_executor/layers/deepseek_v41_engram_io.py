@@ -102,6 +102,8 @@ class SharedEngramOwner:
         chunks that wait between two of their layers (VLLM_V41_READ_SLICES)."""
         if for_chunks and not envs.VLLM_V41_ENGRAM_QUICK:
             raise ValueError("A chunk's own Engram reader needs VLLM_V41_ENGRAM_QUICK=1")
+        if envs.VLLM_V41_ENGRAM_SSD and not envs.VLLM_V41_ENGRAM_QUICK:
+            raise ValueError("VLLM_V41_ENGRAM_SSD needs VLLM_V41_ENGRAM_QUICK=1")
         if envs.VLLM_V41_ENGRAM_MAPPED and not envs.VLLM_V41_ENGRAM_QUICK:
             raise ValueError("VLLM_V41_ENGRAM_MAPPED needs VLLM_V41_ENGRAM_QUICK=1")
         if len(specs) != 2 or not 1 <= max_tokens <= 16384:

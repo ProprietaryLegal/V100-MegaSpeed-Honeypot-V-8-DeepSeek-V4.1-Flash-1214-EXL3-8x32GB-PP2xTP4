@@ -75,10 +75,12 @@ class QuickEngramReader {
     return kChannels * channel_words(maximum);
   }
 
+  // SSD mode caches unmapped six-token rounds. Both tables must be read-only
+  // regular files and remain immutable for the lifetime of this reader.
   QuickEngramReader(uint8_t* data, uint64_t bytes, uint64_t* control,
                     uint64_t maximum, uint64_t row_bytes,
                     std::vector<EngramTable> tables, uint64_t timeout_ns,
-                    size_t helpers = 64)
+                    size_t helpers = 64, bool ssd = false)
       : data_(data),
         control_(control),
         maximum_(maximum),
@@ -86,12 +88,14 @@ class QuickEngramReader {
         timeout_(timeout_ns),
         tables_(std::move(tables)) {
     if (!data || !control || reinterpret_cast<uintptr_t>(control) % 64 ||
-        !maximum || maximum > 16384 * 24 || row_bytes != 144 ||
+        !maximum || maximum > 16384 * 24 || row_bytes != kRowBytes ||
         tables_.size() != kChannels || !timeout_ || !helpers ||
         bytes < kChannels * maximum * row_bytes)
       throw std::invalid_argument("invalid shared Engram geometry");
     try {
-      for (const auto& table : tables_) {
+      fds_.reserve(kChannels);
+      for (size_t c = 0; c < kChannels; ++c) {
+        const auto& table = tables_[c];
         struct stat info{};
         if (table.fd < 0 || !table.rows || fstat(table.fd, &info) ||
             info.st_size < 0 || table.offset > uint64_t(info.st_size) ||
@@ -101,10 +105,17 @@ class QuickEngramReader {
         if (fd < 0)
           throw std::runtime_error("cannot duplicate Engram source fd");
         fds_.push_back(fd);
+        if (ssd) {
+          const int flags = fcntl(fd, F_GETFL);
+          if (flags < 0 || (flags & O_ACCMODE) != O_RDONLY ||
+              !S_ISREG(info.st_mode) || (info.st_mode & 0222))
+            throw std::invalid_argument("SSD Engram requires read-only tables");
+          banks_[c] = std::make_unique<RowBank>(info);
+        }
         // Decide here, not in the first round, whether this file system can
         // say "not in memory" instead of blocking.
-        uint8_t row[144];
-        if (cached(fd, row, table.offset) < 0)
+        uint8_t row[kRowBytes];
+        if (cached(fd, row, table.offset, ssd) < 0)
           throw std::runtime_error(
               "the Engram file system does not take RWF_NOWAIT reads");
       }
@@ -187,6 +198,84 @@ class QuickEngramReader {
       return id != o.id ? id < o.id : output < o.output;
     }
   };
+  static constexpr size_t kRowBytes = 144, kDecodeRows = 6 * 24;
+
+  // One bank per table, accessed only by the coordinator. A filter bit can
+  // outlive an eviction; only a full key match supplies bytes.
+  struct RowBank {
+    static constexpr size_t kWays = 16, kBits = 13, kSets = 1u << kBits;
+    struct Tags {
+      uint64_t key[kWays];  // id + 1, zero for an empty slot
+      unsigned hand, used;
+    } tags[kSets]{};
+    uint64_t possible[kSets]{};
+    uint8_t values[kSets][kWays][kRowBytes]{};
+    const struct stat source;
+    bool empty = true;
+    std::vector<Row> missing;
+
+    explicit RowBank(const struct stat& info) : source(info) {
+      missing.reserve(kDecodeRows);
+    }
+    void check_source(int fd) const {
+      struct stat s{};
+      if (fstat(fd, &s) || s.st_dev != source.st_dev ||
+          s.st_ino != source.st_ino || s.st_mode != source.st_mode ||
+          s.st_uid != source.st_uid || s.st_gid != source.st_gid ||
+          s.st_nlink != source.st_nlink || s.st_size != source.st_size ||
+          s.st_mtim.tv_sec != source.st_mtim.tv_sec ||
+          s.st_mtim.tv_nsec != source.st_mtim.tv_nsec ||
+          s.st_ctim.tv_sec != source.st_ctim.tv_sec ||
+          s.st_ctim.tv_nsec != source.st_ctim.tv_nsec)
+        throw std::runtime_error("shared Engram source changed");
+    }
+    static size_t index(uint64_t id) {
+      return (id * 0x9e3779b97f4a7c15ULL) >> (64 - kBits);
+    }
+    static uint64_t bit(uint64_t id) { return 1ULL << (id & 63); }
+
+    const std::vector<Row>& probe(const std::vector<Row>& rows, uint8_t* raw) {
+      if (empty) return rows;
+      missing.clear();
+      for (const Row row : rows) {
+        const size_t set = index(row.id);
+        if (!(possible[set] & bit(row.id))) {
+          missing.push_back(row);
+          continue;
+        }
+        auto& t = tags[set];
+        unsigned w = 0;
+        while (w < kWays && t.key[w] && t.key[w] != row.id + 1) ++w;
+        if (w == kWays || !t.key[w]) {
+          missing.push_back(row);
+        } else {
+          std::memcpy(raw + row.output * kRowBytes, values[set][w], kRowBytes);
+          t.used |= 1u << w;
+        }
+      }
+      return missing;
+    }
+    void admit(const std::vector<Row>& rows, const uint8_t* raw) {
+      for (const Row row : rows) {
+        const size_t set = index(row.id);
+        auto& t = tags[set];
+        // Give a second chance only to entries reused since the last pass.
+        while (t.used & (1u << t.hand)) {
+          t.used &= ~(1u << t.hand);
+          t.hand = (t.hand + 1) % kWays;
+        }
+        const unsigned w = t.hand;
+        t.hand = (w + 1) % kWays;
+        std::memcpy(values[set][w], raw + row.output * kRowBytes, kRowBytes);
+        t.key[w] = row.id + 1;
+        possible[set] |= bit(row.id);
+      }
+      empty = false;
+    }
+  };
+  static_assert(kChannels * (sizeof(RowBank) + kDecodeRows * sizeof(Row)) <
+                (39u << 20), "Engram row bank budget");
+
   struct View {
     uint8_t* base;
     size_t bytes;
@@ -199,7 +288,8 @@ class QuickEngramReader {
     uint8_t* raw;
     std::vector<Row> rows;
     std::atomic<size_t> next{0}, done{0};
-    std::atomic<bool> failed{false};
+    std::atomic<bool> failed{false}, probe_error{false};
+    size_t checked = 0;  // SSD only: leading rows already tried with NOWAIT
   };
 
   static uint64_t now() {
@@ -230,10 +320,14 @@ class QuickEngramReader {
 
   // 1: the row is copied; 0: not whole (part of it is not in memory, or the
   // file ends: the pool's plain read tells which); -1: an error.
-  static int cached(int fd, uint8_t* target, uint64_t offset) {
-    iovec part{target, 144};
-    const auto got = preadv2(fd, &part, 1, off_t(offset), RWF_NOWAIT);
-    if (got == 144) return 1;
+  static int cached(int fd, uint8_t* target, uint64_t offset,
+                    bool retry_eintr = false) {
+    iovec part{target, kRowBytes};
+    ssize_t got;
+    do {
+      got = preadv2(fd, &part, 1, off_t(offset), RWF_NOWAIT);
+    } while (retry_eintr && got < 0 && errno == EINTR);
+    if (got == kRowBytes) return 1;
     return got >= 0 || errno == EAGAIN ? 0 : -1;
   }
 
@@ -284,9 +378,67 @@ class QuickEngramReader {
     return uint64_t(used.ru_majflt);
   }
 
+  static bool read_row(int fd, uint8_t* target, uint64_t offset,
+                       bool retry_eintr = false) {
+    size_t left = kRowBytes;
+    while (left) {
+      const auto got = pread(fd, target, left, off_t(offset));
+      if (retry_eintr && got < 0 && errno == EINTR) continue;
+      if (got <= 0) return false;
+      left -= got;
+      offset += got;
+      target += got;
+    }
+    return true;
+  }
+
+  // Ask for several misses before waiting on the first. Readahead is only
+  // a hint: even a successful hint still needs a complete read.
+  void work_ssd(Task& task) {
+    constexpr size_t width = 8;
+    const size_t count = task.rows.size();
+    const size_t step = count < width ? 1 : count < 32 ? 4 : width;
+    for (;;) {
+      const size_t first = task.next.fetch_add(step, std::memory_order_relaxed);
+      if (first >= count) return;
+      const size_t end = std::min(count, first + step);
+      std::array<Row, width> pending;
+      size_t n = 0, cold = 0;
+      for (size_t i = first; i < end; ++i) {
+        if (task.failed.load(std::memory_order_relaxed)) break;
+        const Row row = task.rows[i];
+        const uint64_t offset = task.offset + row.id * kRowBytes;
+        if (i >= task.checked) {
+          const int got = cached(task.fd, task.raw + row.output * kRowBytes,
+                                 offset, true);
+          if (got < 0) {
+            task.probe_error.store(true, std::memory_order_relaxed);
+            task.failed.store(true, std::memory_order_relaxed);
+            break;
+          }
+          if (got) continue;
+          ++cold;
+        }
+        pending[n++] = row;
+        if (i + 1 < end) (void)readahead(task.fd, off_t(offset), kRowBytes);
+      }
+      if (cold) cold_.fetch_add(cold, std::memory_order_relaxed);
+      for (size_t i = 0; i < n; ++i) {
+        if (task.failed.load(std::memory_order_relaxed)) break;
+        const Row row = pending[i];
+        if (!read_row(task.fd, task.raw + row.output * kRowBytes,
+                      task.offset + row.id * kRowBytes, true))
+          task.failed.store(true, std::memory_order_relaxed);
+      }
+      // Drain even failed or abandoned claims before reporting an error.
+      task.done.fetch_add(end - first, std::memory_order_release);
+    }
+  }
+
   // Take rows until none is left. Every claimed row is counted, read or not,
   // so the coordinator's wait always ends.
   void work(Task& task) {
+    if (task.checked) return work_ssd(task);
     while (task.mapped) {
       const size_t i = task.next.fetch_add(kBatch, std::memory_order_relaxed);
       if (i >= task.rows.size()) return;
@@ -299,18 +451,9 @@ class QuickEngramReader {
       if (i >= task.rows.size()) return;
       if (!task.failed.load(std::memory_order_relaxed)) {
         const Row row = task.rows[i];
-        auto* target = task.raw + row.output * row_bytes_;
-        uint64_t offset = task.offset + row.id * row_bytes_, left = row_bytes_;
-        while (left) {
-          const auto got = pread(task.fd, target, left, off_t(offset));
-          if (got <= 0) {
-            task.failed.store(true, std::memory_order_relaxed);
-            break;
-          }
-          left -= uint64_t(got);
-          offset += uint64_t(got);
-          target += got;
-        }
+        if (!read_row(task.fd, task.raw + row.output * row_bytes_,
+                      task.offset + row.id * row_bytes_))
+          task.failed.store(true, std::memory_order_relaxed);
       }
       task.done.fetch_add(1, std::memory_order_release);
     }
@@ -342,9 +485,11 @@ class QuickEngramReader {
       if (helper.joinable()) helper.join();
   }
 
-  void pool(size_t channel, std::vector<Row> rows, uint64_t begin) {
+  void pool(size_t channel, std::vector<Row> rows, uint64_t begin,
+            size_t checked = 0) {
     auto task = std::make_shared<Task>();
-    task->mapped = mapped(channel);
+    task->checked = checked;
+    task->mapped = checked ? nullptr : mapped(channel);
     task->fd = fds_[channel];
     task->offset = tables_[channel].offset;
     task->raw = data_ + channel * maximum_ * row_bytes_;
@@ -354,7 +499,14 @@ class QuickEngramReader {
       task_ = task;
       ++generation_;
     }
-    pool_ready_.notify_all();
+    if (checked) {
+      // The coordinator also works. Don't wake the whole pool for one round.
+      const size_t wakes =
+          std::min({size_t(5), helpers_.size(), task->rows.size() - 1});
+      for (size_t i = 0; i < wakes; ++i) pool_ready_.notify_one();
+    } else {
+      pool_ready_.notify_all();
+    }
     work(*task);
     // Rows still in a helper's hands. The buffer may not be published, and the
     // reader may not be torn down, before they are written.
@@ -364,8 +516,54 @@ class QuickEngramReader {
       std::lock_guard<std::mutex> guard(pool_mutex_);
       task_.reset();
     }
+    if (task->probe_error.load(std::memory_order_relaxed))
+      throw std::runtime_error("shared Engram source returned an error");
     if (task->failed.load(std::memory_order_relaxed))
       throw std::runtime_error("shared Engram source returned a short read");
+    check(begin);
+  }
+
+  void read_ssd(size_t channel, uint8_t* raw, uint64_t begin) {
+    const int fd = fds_[channel];
+    const uint64_t offset = tables_[channel].offset;
+    auto& bank = *banks_[channel];
+    bank.check_source(fd);
+    const auto& misses = bank.probe(unique_, raw);
+
+    // Keep hot rounds local. On the third cold row, submit those three and
+    // let the pool probe the unexamined suffix while starting the reads.
+    std::array<Row, 3> pending;
+    size_t n = 0, next = 0;
+    while (next < misses.size() && n < pending.size()) {
+      const Row row = misses[next++];
+      const int got = cached(fd, raw + row.output * kRowBytes,
+                             offset + row.id * kRowBytes, true);
+      if (got < 0)
+        throw std::runtime_error("shared Engram source returned an error");
+      if (!got) pending[n++] = row;
+    }
+    if (n) {
+      cold_.fetch_add(n, std::memory_order_relaxed);
+      check(begin);
+      if (n == pending.size()) {
+        std::vector<Row> todo;
+        todo.reserve(n + misses.size() - next);
+        todo.insert(todo.end(), pending.begin(), pending.end());
+        todo.insert(todo.end(), misses.begin() + next, misses.end());
+        pool(channel, std::move(todo), begin, n);
+      } else {
+        for (size_t i = 0; i < n; ++i) {
+          const Row row = pending[i];
+          if (!read_row(fd, raw + row.output * kRowBytes,
+                        offset + row.id * kRowBytes, true))
+            throw std::runtime_error(
+                "shared Engram source returned a short read");
+        }
+      }
+    }
+    // Only admit complete rows, after every hit was copied and all I/O drained.
+    bank.check_source(fd);
+    bank.admit(misses, raw);
     check(begin);
   }
 
@@ -389,6 +587,9 @@ class QuickEngramReader {
       const uint64_t before = faults();
       copy(there, unique_.data(), unique_.size(), raw);
       cold_.fetch_add(faults() - before, std::memory_order_relaxed);
+      short_.fetch_add(1, std::memory_order_relaxed);
+    } else if (count == kDecodeRows && banks_[channel]) {
+      read_ssd(channel, raw, begin);
       short_.fetch_add(1, std::memory_order_relaxed);
     } else if (count <= kShort) {
       std::vector<Row> cold;
@@ -488,6 +689,7 @@ class QuickEngramReader {
   std::atomic<int> mapping_{kNone};
   std::thread filler_;
   std::vector<Row> ordered_, unique_;
+  std::array<std::unique_ptr<RowBank>, kChannels> banks_;
   std::atomic<bool> stopped_{false};
   std::atomic<uint64_t> short_{0}, pooled_{0}, cold_{0};
   std::thread coordinator_;

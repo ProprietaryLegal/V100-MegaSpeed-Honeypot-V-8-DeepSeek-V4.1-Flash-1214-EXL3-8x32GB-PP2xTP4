@@ -4,6 +4,7 @@ If we have missed or misdescribed anyone's work, open an issue and we will corre
 
 | Source | Licence | What this build takes from it |
 |---|---|---|
+| [SwampMechanism](https://github.com/SwampMechanism) | Apache-2.0 | Optional SSD paths for the Engram reader and split expert loader, and their tests |
 | [DeepSeek](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214) | MIT | The model, the DSpark drafter, the Engram design and the shortlist rule of the index search (idea) |
 | [Avifenesh](https://huggingface.co/Avifenesh/DeepSeek-V4.1-Flash-1214-EXL3-2.8bpw) and [drinkme](https://github.com/avifenesh/drinkme/tree/81b99921c5c4a6fc129dd4104ff96f83fa7b2c50/recipes/deepseek-1214-spark) | MIT (weights), Apache-2.0 (recipe) | 707 of the EXL3 experts, the bit widths ours began from, and the layout. The packer reads that format |
 | [philbert440, deepseek-v4.1-v100](https://github.com/philbert440/deepseek-v4.1-v100/blob/62af69d4247c154f0e2e970c861717e04a28bbd6/csrc/sm70_turbomind/ops/exl3_moe_sm70.cu) | Apache-2.0 | The Volta EXL3 implementation that all EXL3 kernels here derive from (also [1Cat-vLLM #1102](https://github.com/1CatAI/1Cat-vLLM/pull/1102)), and the fused prefill attention kernel (`kernels/sparse_prefill`) |

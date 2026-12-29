@@ -17,22 +17,39 @@ static void say(const std::string& text, char* out, uint64_t size) {
   out[n] = 0;
 }
 
+static void* open_reader(uint64_t data, uint64_t bytes, uint64_t control,
+                         uint64_t maximum, uint64_t row_bytes, const int* fds,
+                         const uint64_t* offsets, const uint64_t* rows,
+                         uint64_t timeout_ns, uint64_t helpers, char* error,
+                         uint64_t error_size, bool ssd) {
+  try {
+    return new QuickEngramReader(
+        reinterpret_cast<uint8_t*>(data), bytes,
+        reinterpret_cast<uint64_t*>(control), maximum, row_bytes,
+        {{fds[0], offsets[0], rows[0]}, {fds[1], offsets[1], rows[1]}},
+        timeout_ns, helpers, ssd);
+  } catch (const std::exception& e) {
+    say(e.what(), error, error_size);
+    return nullptr;
+  }
+}
+
 extern "C" {
 void* v41lk23_engram_open(uint64_t data, uint64_t bytes, uint64_t control,
                           uint64_t maximum, uint64_t row_bytes, const int* fds,
                           const uint64_t* offsets, const uint64_t* rows,
                           uint64_t timeout_ns, uint64_t helpers, char* error,
                           uint64_t error_size) {
-  try {
-    return new QuickEngramReader(
-        reinterpret_cast<uint8_t*>(data), bytes,
-        reinterpret_cast<uint64_t*>(control), maximum, row_bytes,
-        {{fds[0], offsets[0], rows[0]}, {fds[1], offsets[1], rows[1]}},
-        timeout_ns, helpers);
-  } catch (const std::exception& e) {
-    say(e.what(), error, error_size);
-    return nullptr;
-  }
+  return open_reader(data, bytes, control, maximum, row_bytes, fds, offsets,
+                     rows, timeout_ns, helpers, error, error_size, false);
+}
+void* v41lk23_engram_open_ssd(
+    uint64_t data, uint64_t bytes, uint64_t control, uint64_t maximum,
+    uint64_t row_bytes, const int* fds, const uint64_t* offsets,
+    const uint64_t* rows, uint64_t timeout_ns, uint64_t helpers, char* error,
+    uint64_t error_size) {
+  return open_reader(data, bytes, control, maximum, row_bytes, fds, offsets,
+                     rows, timeout_ns, helpers, error, error_size, true);
 }
 void v41lk23_engram_stop(void* reader) {
   static_cast<QuickEngramReader*>(reader)->stop();

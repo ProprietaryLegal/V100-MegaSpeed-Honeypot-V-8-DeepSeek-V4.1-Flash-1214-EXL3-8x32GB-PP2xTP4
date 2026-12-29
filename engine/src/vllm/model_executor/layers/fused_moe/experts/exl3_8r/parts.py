@@ -66,23 +66,32 @@ class Parts:
     local: torch.Tensor
 
     @classmethod
-    def upload(cls, workspace: Workspace, bank: Bank, room: Stretch | None = None) -> Parts:
+    def upload(cls, workspace: Workspace, bank: Bank, room: Stretch | None = None, *, tr: torch.Tensor | None = None) -> Parts:
+        """With a streamed bank the words are already on this card, in the first allocation of the layer."""
         held = len(bank["blocks"])
-        shapes = {"tr": bank["tr"].shape, "scales": (3, held, PITCH), "off": (3, held), "bits": (2, held), "blocks": (held,), "local": (EXPERTS,)}
-        for name, kind in _KINDS.items():
-            t = bank[name]
-            if t.shape != shapes[name] or t.dtype != kind or not t.flags.c_contiguous:
-                raise ValueError(f"EXL3 parts: {name} expected contiguous {kind} {shapes[name]}, got {t.dtype} {t.shape}")
+        shapes = {"scales": (3, held, PITCH), "off": (3, held), "bits": (2, held), "blocks": (held,), "local": (EXPERTS,)}
+        if tr is not None:
+            if tr.device != workspace.device or tr.dtype != torch.int16 or tr.ndim != 1 or not tr.is_contiguous():
+                raise ValueError("EXL3 parts: invalid streamed words")
+            words = tr.numel()
+        else:
+            words = bank["tr"].size
+            shapes["tr"] = (words,)
+        for name, shape in shapes.items():
+            kind, t = _KINDS[name], bank[name]
+            if t.shape != shape or t.dtype != kind or not t.flags.c_contiguous:
+                raise ValueError(f"EXL3 parts: {name} expected contiguous {kind} {shape}, got {t.dtype} {t.shape}")
         widths, blocks, local = bank["bits"], bank["blocks"], bank["local"]
         if not np.isin(widths, (2, 3, 4, 5)).all() or not np.isin(blocks, (MOST - 1, MOST)).all():
             raise ValueError("EXL3 parts: bad widths or blocks")
         if sorted(local[local >= 0].tolist()) != list(range(held)) or local.min() < -1:
             raise ValueError("EXL3 parts: the map of experts does not meet every place once")
         ends = bank["off"] * 2 + widths[[0, 0, 1]].astype(np.int64) * blocks * (H * BLOCK // 16)
-        if bank["tr"].ndim != 1 or bank["off"].min() < 0 or ends.max() > bank["tr"].size:
+        if bank["off"].min() < 0 or ends.max() > words:
             raise ValueError("EXL3 parts: a matrix lies outside the words")
         _libraries(workspace.lib)
-        return cls(workspace, **{name: put(torch.from_numpy(bank[name]), workspace.device, room) for name in _KINDS})
+        tensors = {name: tr if name == "tr" and tr is not None else put(torch.from_numpy(bank[name]), workspace.device, room) for name in _KINDS}
+        return cls(workspace, **tensors)
 
     @property
     def scratch(self) -> torch.Tensor:
