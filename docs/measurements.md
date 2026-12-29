@@ -88,7 +88,7 @@ tokens and adds one. From 61,440 tokens on, the answers of a row block are the t
 
 ## Several chats at once
 
-All prompts are sent together and read cold; then all chats write law together, greedy. Two runs.
+All prompts are sent together and read cold; then all chats write together, greedy. Two runs.
 
 | Tokens each | Chats | First chat's first token, s | Last chat's first token, s | Reading in sum, tok/s | First stage | Second stage |
 |---:|---:|---:|---:|---:|---|---|
@@ -102,6 +102,22 @@ All prompts are sent together and read cold; then all chats write law together, 
 | 128,000 | 4 | 16.18 / 16.34 | 54.86 / 55.09 | 9,303 / 9,263 | 217 W, 1,273 MHz, 63 C | 87 W, 1,471 MHz, 45 C |
 
 "In sum" adds the chats' own speeds. "Over the whole time" is all their tokens divided by the time from the first chat's first token to the last chat's last.
+
+**Code**, measured on 2026-12-29 in one more launch, with the coarse head off: each chat has its own task, a Python class with tests, a SQL schema with queries, a Python script and a Rust function. Three chats of 128,000 tokens on law, once more
+that day: 356.8 tok/s in sum.
+
+| Tokens each | Chats | Output, tokens each | Each, tok/s | In sum, tok/s | Over the whole time, tok/s | First stage | Second stage |
+|---:|---:|---:|---:|---:|---:|---|---|
+| 1,024 | 1 | 768 | 358.5 / 367.4 | 358.5 / 367.4 | 358.5 / 367.4 | 151 W, 1,530 MHz, 56 C | 154 W, 1,528 MHz, 45 C |
+| 1,024 | 2 | 768 | 307.4 / 304.1 | 614.8 / 608.2 | 587.6 / 585.4 | 204 W, 1,528 MHz, 60 C | 176 W, 1,390 MHz, 47 C |
+| 1,024 | 3 | 768 | 204.8 / 205.1 | 614.3 / 615.2 | 564.0 / 574.9 | 203 W, 1,528 MHz, 60 C | 174 W, 1,386 MHz, 46 C |
+| 1,024 | 4 | 768 | 157.2 / 154.4 | 628.9 / 617.5 | 582.9 / 588.9 | 211 W, 1,528 MHz, 60 C | 176 W, 1,385 MHz, 46 C |
+| 128,000 | 1 | 768 | 303.6 / 352.1 | 303.6 / 352.1 | 303.6 / 352.1 | 146 W, 1,530 MHz, 57 C | 150 W, 1,530 MHz, 45 C |
+| 128,000 | 2 | 768 | 299.1 / 295.7 | 598.2 / 591.4 | 571.3 / 557.5 | 210 W, 1,527 MHz, 62 C | 176 W, 1,389 MHz, 46 C |
+| 128,000 | 3 | 768 | 197.6 / 200.9 | 592.8 / 602.8 | 538.3 / 565.7 | 207 W, 1,527 MHz, 62 C | 174 W, 1,395 MHz, 45 C |
+| 128,000 | 4 | 768 | 149.9 / 150.5 | 599.8 / 601.9 | 557.6 / 563.1 | 208 W, 1,528 MHz, 62 C | 176 W, 1,388 MHz, 46 C |
+
+**Law**, measured on 2026-12-26:
 
 | Tokens each | Chats | Output, tokens each | Each, tok/s | In sum, tok/s | Over the whole time, tok/s | First stage | Second stage |
 |---:|---:|---:|---:|---:|---:|---|---|

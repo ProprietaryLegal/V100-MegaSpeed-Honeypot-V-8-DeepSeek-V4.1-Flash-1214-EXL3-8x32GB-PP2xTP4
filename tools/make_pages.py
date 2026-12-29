@@ -44,13 +44,13 @@ def chart(th):
     t = lambda x, y, s, size, fill, a="start", w="normal": (
         f'<text x="{x:.1f}" y="{y:.1f}" font-family="{FONT}" font-size="{size}" fill="{fill}" text-anchor="{a}" font-weight="{w}">{s}</text>')
     out = ['<svg xmlns="http://www.w3.org/2000/svg" width="880" height="390" viewBox="0 0 880 390" role="img" '
-           'aria-label="Seconds to the first token by prompt length, and writing speed">',
+           'aria-label="Seconds to the first token by prompt length, and speed writing code">',
            f'<rect width="880" height="390" fill="{th["surface"]}"/>',
            t(24, 34, "DeepSeek-V4.1-Flash-1214 on eight V100s: one request", 18, th["ink"], w="600"),
            t(24, 57, f"Eight V100-SXM2 32 GB, {power}, public text", 13, th["ink2"])]
     for px, pw, title, rows, form, foot in (
             (24, 490, "Seconds to the first token (lower is better)", [(f"{n:,}", v) for n, v in {r["prompt_tokens"]: r["first_token_s"]["mean"] for r in reversed(reads)}.items()][::-1], ".1f", "prompt read cold, tokens; the row with the most help"),
-            (566, 290, "Writing, tokens per second (higher is better)", [(f"{n:,}", wrote(n, 0)["tok_s"]["mean"]) for n in CONTEXTS], ".0f", "tokens before the answer; greedy, mean of four kinds of text")):
+            (566, 290, "Writing code, tokens/s (higher is better)", [(f"{n:,}", wrote(n, 0, "code")["tok_s"]["mean"]) for n in CONTEXTS], ".0f", "tokens before the answer; greedy, code")):
         hi = max(v for _, v in rows) * 1.12; y = lambda v: base - (base - top) * v / hi
         out += [t(px, top - 18, title, 13, th["ink"], w="600"), f'<line x1="{px}" x2="{px + pw}" y1="{base}" y2="{base}" stroke="{th["grid"]}"/>']
         slot = pw / len(rows)
@@ -68,13 +68,15 @@ clocks = [s["core_mhz"] for s in longest["cards"]]
 peak = [max(x) for x in full["peak_mib_by_stage"]]
 at_length = {n: [x for x in chats if x["context_each"] == n] for n in sorted({x["context_each"] for x in chats})}
 deep = max(at_length)
+on_code = {(x["context_each"], x["chats"]): x for x in d["chats_code"]["rows"]}
+law_again = d["chats_code"]["law_again"][0]
 speed = f"""## Speed
 
 Our own eight cards, {d["date"]}, asked over HTTP, public text. Each figure is the mean of its runs. Lengths are rounded; speeds are computed from the exact ones.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/speed-dark.svg">
-  <img alt="Seconds to the first token by prompt length, and writing speed" src="docs/img/speed-light.svg" width="880">
+  <img alt="Seconds to the first token by prompt length, and speed writing code" src="docs/img/speed-light.svg" width="880">
 </picture>
 
 **Reading a prompt cold**
@@ -97,11 +99,11 @@ Our own eight cards, {d["date"]}, asked over HTTP, public text. Each figure is t
 |---:|---|---:|---:|---:|---:|
 """ + "\n".join(f'| {n:,} | {"temperature 1" if t else "greedy"} | ' + " | ".join(f'{wrote(n, t, k)["tok_s"]["mean"]:.0f}' for k in KINDS if k != "all") + " |" for n in CONTEXTS for t in (0, 1)) + f"""
 
-**Several chats at once**, {deep:,} tokens each; they write law, greedy
+**Several chats at once**, {deep:,} tokens each, greedy; code was measured on {d["chats_code"]["date"]}
 
-| Chats | All prompts read after | Writing, each | Writing, in sum |
-|---:|---:|---:|---:|
-""" + "\n".join(f'| {x["chats"]} | {seconds(x["read"]["last_chat_s"]["mean"])} | {x["write"]["tok_s_each"]["mean"]:.0f} tok/s | {x["write"]["tok_s_in_sum"]["mean"]:.0f} tok/s |' for x in at_length[deep]) + f"""
+| Chats | All prompts read after | Code, each | Code, in sum | Law, each | Law, in sum |
+|---:|---:|---:|---:|---:|---:|
+""" + "\n".join(f'| {x["chats"]} | {seconds(x["read"]["last_chat_s"]["mean"])} | ' + " | ".join(f'{y["write"][s]["mean"]:.0f} tok/s' for y in (on_code[deep, x["chats"]], x) for s in ("tok_s_each", "tok_s_in_sum")) + " |" for x in at_length[deep]) + f"""
 
 A request's writing speed depends on its text, because the drafter guesses some text better than other text. Every run, short chats too: [docs/measurements.md](docs/measurements.md).
 
@@ -156,13 +158,22 @@ tokens and adds one. From 61,440 tokens on, the answers of a row block are the t
 
 ## Several chats at once
 
-All prompts are sent together and read cold; then all chats write law together, greedy. Two runs.
+All prompts are sent together and read cold; then all chats write together, greedy. Two runs.
 
 | Tokens each | Chats | First chat's first token, s | Last chat's first token, s | Reading in sum, tok/s | First stage | Second stage |
 |---:|---:|---:|---:|---:|---|---|
 """ + "\n".join(f'| {x["context_each"]:,} | {x["chats"]} | {each(x["read"]["first_chat_s"], ".2f")} | {each(x["read"]["last_chat_s"], ".2f")} | {each(x["read"]["tok_s_in_sum"], ",")} | {card(x["read"]["cards"])} |' for x in chats) + f"""
 
 "In sum" adds the chats' own speeds. "Over the whole time" is all their tokens divided by the time from the first chat's first token to the last chat's last.
+
+**Code**, measured on {d["chats_code"]["date"]} in one more launch, with the coarse head off: each chat has its own task, a Python class with tests, a SQL schema with queries, a Python script and a Rust function. Three chats of {deep:,} tokens on law, once more
+that day: {law_again["write"]["tok_s_in_sum"]["mean"]} tok/s in sum.
+
+| Tokens each | Chats | Output, tokens each | Each, tok/s | In sum, tok/s | Over the whole time, tok/s | First stage | Second stage |
+|---:|---:|---:|---:|---:|---:|---|---|
+""" + "\n".join(f'| {x["context_each"]:,} | {x["chats"]} | {x["write"]["output_tokens_each"]} | {each(x["write"]["tok_s_each"], ".1f")} | {each(x["write"]["tok_s_in_sum"], ".1f")} | {each(x["write"]["tok_s_over_the_whole_time"], ".1f")} | {card(x["write"]["cards"])} |' for x in on_code.values()) + f"""
+
+**Law**, measured on {d["date"]}:
 
 | Tokens each | Chats | Output, tokens each | Each, tok/s | In sum, tok/s | Over the whole time, tok/s | First stage | Second stage |
 |---:|---:|---:|---:|---:|---:|---|---|
@@ -183,8 +194,8 @@ def swap(text, begin, end, new):
 
 front = swap((ROOT / "README.md").read_text(), "## Speed\n", "## What it needs\n", speed)
 at = next(r for r in reads if r["prompt_tokens"] == 128000)
-front, n = re.subn(r"It writes at about \d+ tokens a second[^.]*? and reads a [\d,]+-token prompt in about \d+ seconds\.",
-                   f'It writes at about {round(wrote(1024, 0)["tok_s"]["mean"], -1):.0f} tokens a second and reads a {at["prompt_tokens"]:,}-token prompt in about {at["first_token_s"]["mean"]:.0f} seconds.', front)
+front, n = re.subn(r"It writes [^.]*? and reads a [\d,]+-token prompt in about \d+ seconds\.",
+                   f'It writes code at about {round(wrote(128000, 0, "code")["tok_s"]["mean"], -1):.0f} tokens a second and prose at about {round(wrote(128000, 0, "prose")["tok_s"]["mean"], -1):.0f}, and reads a {at["prompt_tokens"]:,}-token prompt in about {at["first_token_s"]["mean"]:.0f} seconds.', front)
 running, m = re.subn(r"The published speeds were measured at [^.]*\.", f"The published speeds were measured at {power}, with the memory clock at\n{hbm}{stock}.", (ROOT / "RUNNING.md").read_text())
 if (n, m) != (1, 1): sys.exit("make_pages.py: README.md or RUNNING.md lost the sentence with the speed or the power")
 pages = {"README.md": front, "RUNNING.md": running, "docs/measurements.md": full_page, **{f"docs/img/speed-{name}.svg": chart(th) for name, th in THEMES.items()}}

@@ -1,6 +1,6 @@
 # V100 Megaspeed Honeypot V-8: DeepSeek-V4.1-Flash-1214 on eight V100-SXM2 32 GB cards, every routed expert on the cards (PP2 x TP4)
 
-![V100 Megaspeed Honeypot V-8, DeepSeek V4.1 Flash on eight V100s: at 128K it reads 11,457 tokens a second, writes 240 in one chat and 343 in three, and begins to answer a next turn after 0.33 seconds](docs/img/banner.png)
+![V100 Megaspeed Honeypot V-8, DeepSeek V4.1 Flash on eight V100s: at 128K it reads 11,457 tokens a second, writes 319 on code in one chat and 598 in three, and begins to answer a next turn after 0.33 seconds](docs/img/banner.png)
 
 Built by **Nick Mermiges, Esq.**, founder of [PLI Labs](https://proprietarylegal.ai/labs.html) · [proprietarylegal.ai](https://proprietarylegal.ai)
 
@@ -8,7 +8,7 @@ The number is the number of cards: [V-4](https://github.com/ProprietaryLegal/V10
 
 DeepSeek-V4.1-Flash-1214 on eight Tesla V100 cards: two pipeline stages of four tensor-parallel cards, all 15,360 routed
 experts in card memory (7,449 in the model's own 4-bit format, 7,911 in EXL3 at 2.4 bits a weight on average), four slots of 524,288 tokens each, DSpark speculative decoding, and vLLM's
-OpenAI-compatible API. It writes at about 240 tokens a second and reads a 128,000-token prompt in about 11 seconds.
+OpenAI-compatible API. It writes code at about 320 tokens a second and prose at about 180, and reads a 128,000-token prompt in about 11 seconds.
 
 [![Model on Hugging Face](https://huggingface.co/datasets/huggingface/badges/resolve/main/model-on-hf-md.svg)](https://huggingface.co/ProprietaryLegal/V100-MegaSpeed-Honeypot-V-8-DeepSeek-V4.1-Flash-1214-EXL3-8x32GB-PP2xTP4)
 
@@ -63,7 +63,7 @@ Our own eight cards, 2026-12-26, asked over HTTP, public text. Each figure is th
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/speed-dark.svg">
-  <img alt="Seconds to the first token by prompt length, and writing speed" src="docs/img/speed-light.svg" width="880">
+  <img alt="Seconds to the first token by prompt length, and speed writing code" src="docs/img/speed-light.svg" width="880">
 </picture>
 
 **Reading a prompt cold**
@@ -105,14 +105,14 @@ measured only beside kept chats.
 | 252,000 | greedy | 173 | 200 | 292 | 256 |
 | 252,000 | temperature 1 | 184 | 194 | 281 | 262 |
 
-**Several chats at once**, 128,000 tokens each; they write law, greedy
+**Several chats at once**, 128,000 tokens each, greedy; code was measured on 2026-12-29
 
-| Chats | All prompts read after | Writing, each | Writing, in sum |
-|---:|---:|---:|---:|
-| 1 | 11.1 s | 207 tok/s | 207 tok/s |
-| 2 | 25.7 s | 170 tok/s | 340 tok/s |
-| 3 | 40.3 s | 114 tok/s | 343 tok/s |
-| 4 | 55.0 s | 85 tok/s | 340 tok/s |
+| Chats | All prompts read after | Code, each | Code, in sum | Law, each | Law, in sum |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 11.1 s | 328 tok/s | 328 tok/s | 207 tok/s | 207 tok/s |
+| 2 | 25.7 s | 297 tok/s | 595 tok/s | 170 tok/s | 340 tok/s |
+| 3 | 40.3 s | 199 tok/s | 598 tok/s | 114 tok/s | 343 tok/s |
+| 4 | 55.0 s | 150 tok/s | 601 tok/s | 85 tok/s | 340 tok/s |
 
 A request's writing speed depends on its text, because the drafter guesses some text better than other text. Every run, short chats too: [docs/measurements.md](docs/measurements.md).
 

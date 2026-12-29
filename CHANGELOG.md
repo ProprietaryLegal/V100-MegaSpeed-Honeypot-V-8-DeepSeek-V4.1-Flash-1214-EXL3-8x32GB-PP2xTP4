@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-29: several chats writing code
+
+The several-chats table now has code beside law: three chats of 128,000 tokens write 597.8 tokens a second together. The head picture, the chart and the first sentence show the code figures.
+The program is the same as on December 28. The new code figures were measured with the coarse head off, all older figures with it on.
+
 ## 2026-12-28: the coarse head is off
 
 `VLLM_V41_GUESS6` is no longer set. It makes a writing round 0.071 ms shorter, but its guesses are kept less often: the same 31,200 words,

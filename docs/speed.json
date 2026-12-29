@@ -2210,6 +2210,724 @@
    }
   }
  ],
+ "chats_code": {
+  "date": "2026-12-29",
+  "rows": [
+   {
+    "context_each": 1024,
+    "chats": 1,
+    "read": {
+     "first_chat_s": {
+      "mean": 0.27,
+      "runs": [
+       0.27,
+       0.27
+      ]
+     },
+     "last_chat_s": {
+      "mean": 0.27,
+      "runs": [
+       0.27,
+       0.27
+      ]
+     },
+     "tok_s_in_sum": {
+      "mean": 3776,
+      "runs": [
+       3806,
+       3746
+      ]
+     },
+     "cards": [
+      {
+       "w": null,
+       "core_mhz": null,
+       "max_c": 59,
+       "max_mib": 31641
+      },
+      {
+       "w": null,
+       "core_mhz": null,
+       "max_c": 46,
+       "max_mib": 31579
+      }
+     ]
+    },
+    "write": {
+     "output_tokens_each": 768,
+     "tok_s_each": {
+      "mean": 362.9,
+      "runs": [
+       358.5,
+       367.4
+      ]
+     },
+     "tok_s_in_sum": {
+      "mean": 362.9,
+      "runs": [
+       358.5,
+       367.4
+      ]
+     },
+     "tok_s_over_the_whole_time": {
+      "mean": 362.9,
+      "runs": [
+       358.5,
+       367.4
+      ]
+     },
+     "cards": [
+      {
+       "w": 151,
+       "core_mhz": 1530,
+       "max_c": 56,
+       "max_mib": 31641
+      },
+      {
+       "w": 154,
+       "core_mhz": 1528,
+       "max_c": 45,
+       "max_mib": 31583
+      }
+     ]
+    }
+   },
+   {
+    "context_each": 1024,
+    "chats": 2,
+    "read": {
+     "first_chat_s": {
+      "mean": 0.28,
+      "runs": [
+       0.3,
+       0.27
+      ]
+     },
+     "last_chat_s": {
+      "mean": 0.5,
+      "runs": [
+       0.45,
+       0.54
+      ]
+     },
+     "tok_s_in_sum": {
+      "mean": 4144,
+      "runs": [
+       4500,
+       3789
+      ]
+     },
+     "cards": [
+      {
+       "w": null,
+       "core_mhz": null,
+       "max_c": 58,
+       "max_mib": 31641
+      },
+      {
+       "w": null,
+       "core_mhz": null,
+       "max_c": 44,
+       "max_mib": 31583
+      }
+     ]
+    },
+    "write": {
+     "output_tokens_each": 768,
+     "tok_s_each": {
+      "mean": 305.7,
+      "runs": [
+       307.4,
+       304.1
+      ]
+     },
+     "tok_s_in_sum": {
+      "mean": 611.5,
+      "runs": [
+       614.8,
+       608.2
+      ]
+     },
+     "tok_s_over_the_whole_time": {
+      "mean": 586.5,
+      "runs": [
+       587.6,
+       585.4
+      ]
+     },
+     "cards": [
+      {
+       "w": 204,
+       "core_mhz": 1528,
+       "max_c": 60,
+       "max_mib": 31641
+      },
+      {
+       "w": 176,
+       "core_mhz": 1390,
+       "max_c": 47,
+       "max_mib": 31537
+      }
+     ]
+    }
+   },
+   {
+    "context_each": 1024,
+    "chats": 3,
+    "read": {
+     "first_chat_s": {
+      "mean": 0.27,
+      "runs": [
+       0.27,
+       0.27
+      ]
+     },
+     "last_chat_s": {
+      "mean": 0.8,
+      "runs": [
+       0.75,
+       0.85
+      ]
+     },
+     "tok_s_in_sum": {
+      "mean": 3862,
+      "runs": [
+       4115,
+       3609
+      ]
+     },
+     "cards": [
+      {
+       "w": null,
+       "core_mhz": null,
+       "max_c": 59,
+       "max_mib": 31639
+      },
+      {
+       "w": null,
+       "core_mhz": null,
+       "max_c": 44,
+       "max_mib": 31537
+      }
+     ]
+    },
+    "write": {
+     "output_tokens_each": 768,
+     "tok_s_each": {
+      "mean": 204.9,
+      "runs": [
+       204.8,
+       205.1
+      ]
+     },
+     "tok_s_in_sum": {
+      "mean": 614.8,
+      "runs": [
+       614.3,
+       615.2
+      ]
+     },
+     "tok_s_over_the_whole_time": {
+      "mean": 569.4,
+      "runs": [
+       564.0,
+       574.9
+      ]
+     },
+     "cards": [
+      {
+       "w": 203,
+       "core_mhz": 1528,
+       "max_c": 60,
+       "max_mib": 31641
+      },
+      {
+       "w": 174,
+       "core_mhz": 1386,
+       "max_c": 46,
+       "max_mib": 31537
+      }
+     ]
+    }
+   },
+   {
+    "context_each": 1024,
+    "chats": 4,
+    "read": {
+     "first_chat_s": {
+      "mean": 0.28,
+      "runs": [
+       0.27,
+       0.29
+      ]
+     },
+     "last_chat_s": {
+      "mean": 1.31,
+      "runs": [
+       1.15,
+       1.47
+      ]
+     },
+     "tok_s_in_sum": {
+      "mean": 3169,
+      "runs": [
+       3549,
+       2789
+      ]
+     },
+     "cards": [
+      {
+       "w": null,
+       "core_mhz": null,
+       "max_c": 58,
+       "max_mib": 31819
+      },
+      {
+       "w": null,
+       "core_mhz": null,
+       "max_c": 42,
+       "max_mib": 31657
+      }
+     ]
+    },
+    "write": {
+     "output_tokens_each": 768,
+     "tok_s_each": {
+      "mean": 155.8,
+      "runs": [
+       157.2,
+       154.4
+      ]
+     },
+     "tok_s_in_sum": {
+      "mean": 623.2,
+      "runs": [
+       628.9,
+       617.5
+      ]
+     },
+     "tok_s_over_the_whole_time": {
+      "mean": 585.9,
+      "runs": [
+       582.9,
+       588.9
+      ]
+     },
+     "cards": [
+      {
+       "w": 211,
+       "core_mhz": 1528,
+       "max_c": 60,
+       "max_mib": 31639
+      },
+      {
+       "w": 176,
+       "core_mhz": 1385,
+       "max_c": 46,
+       "max_mib": 31537
+      }
+     ]
+    }
+   },
+   {
+    "context_each": 128000,
+    "chats": 1,
+    "read": {
+     "first_chat_s": {
+      "mean": 11.08,
+      "runs": [
+       11.1,
+       11.05
+      ]
+     },
+     "last_chat_s": {
+      "mean": 11.08,
+      "runs": [
+       11.1,
+       11.05
+      ]
+     },
+     "tok_s_in_sum": {
+      "mean": 11525,
+      "runs": [
+       11501,
+       11549
+      ]
+     },
+     "cards": [
+      {
+       "w": 216,
+       "core_mhz": 1305,
+       "max_c": 64,
+       "max_mib": 32157
+      },
+      {
+       "w": 135,
+       "core_mhz": 1480,
+       "max_c": 46,
+       "max_mib": 31985
+      }
+     ]
+    },
+    "write": {
+     "output_tokens_each": 768,
+     "tok_s_each": {
+      "mean": 327.8,
+      "runs": [
+       303.6,
+       352.1
+      ]
+     },
+     "tok_s_in_sum": {
+      "mean": 327.8,
+      "runs": [
+       303.6,
+       352.1
+      ]
+     },
+     "tok_s_over_the_whole_time": {
+      "mean": 327.8,
+      "runs": [
+       303.6,
+       352.1
+      ]
+     },
+     "cards": [
+      {
+       "w": 146,
+       "core_mhz": 1530,
+       "max_c": 57,
+       "max_mib": 31881
+      },
+      {
+       "w": 150,
+       "core_mhz": 1530,
+       "max_c": 45,
+       "max_mib": 31697
+      }
+     ]
+    }
+   },
+   {
+    "context_each": 128000,
+    "chats": 2,
+    "read": {
+     "first_chat_s": {
+      "mean": 15.34,
+      "runs": [
+       15.31,
+       15.36
+      ]
+     },
+     "last_chat_s": {
+      "mean": 25.68,
+      "runs": [
+       25.61,
+       25.75
+      ]
+     },
+     "tok_s_in_sum": {
+      "mean": 9940,
+      "runs": [
+       9965,
+       9915
+      ]
+     },
+     "cards": [
+      {
+       "w": 217,
+       "core_mhz": 1282,
+       "max_c": 64,
+       "max_mib": 32157
+      },
+      {
+       "w": 100,
+       "core_mhz": 1490,
+       "max_c": 46,
+       "max_mib": 31985
+      }
+     ]
+    },
+    "write": {
+     "output_tokens_each": 768,
+     "tok_s_each": {
+      "mean": 297.4,
+      "runs": [
+       299.1,
+       295.7
+      ]
+     },
+     "tok_s_in_sum": {
+      "mean": 594.8,
+      "runs": [
+       598.2,
+       591.4
+      ]
+     },
+     "tok_s_over_the_whole_time": {
+      "mean": 564.4,
+      "runs": [
+       571.3,
+       557.5
+      ]
+     },
+     "cards": [
+      {
+       "w": 210,
+       "core_mhz": 1527,
+       "max_c": 62,
+       "max_mib": 31881
+      },
+      {
+       "w": 176,
+       "core_mhz": 1389,
+       "max_c": 46,
+       "max_mib": 31697
+      }
+     ]
+    }
+   },
+   {
+    "context_each": 128000,
+    "chats": 3,
+    "read": {
+     "first_chat_s": {
+      "mean": 15.74,
+      "runs": [
+       15.71,
+       15.78
+      ]
+     },
+     "last_chat_s": {
+      "mean": 40.28,
+      "runs": [
+       40.2,
+       40.35
+      ]
+     },
+     "tok_s_in_sum": {
+      "mean": 9505,
+      "runs": [
+       9525,
+       9485
+      ]
+     },
+     "cards": [
+      {
+       "w": 217,
+       "core_mhz": 1276,
+       "max_c": 64,
+       "max_mib": 32157
+      },
+      {
+       "w": 91,
+       "core_mhz": 1479,
+       "max_c": 44,
+       "max_mib": 31985
+      }
+     ]
+    },
+    "write": {
+     "output_tokens_each": 768,
+     "tok_s_each": {
+      "mean": 199.3,
+      "runs": [
+       197.6,
+       200.9
+      ]
+     },
+     "tok_s_in_sum": {
+      "mean": 597.8,
+      "runs": [
+       592.8,
+       602.8
+      ]
+     },
+     "tok_s_over_the_whole_time": {
+      "mean": 552.0,
+      "runs": [
+       538.3,
+       565.7
+      ]
+     },
+     "cards": [
+      {
+       "w": 207,
+       "core_mhz": 1527,
+       "max_c": 62,
+       "max_mib": 31881
+      },
+      {
+       "w": 174,
+       "core_mhz": 1395,
+       "max_c": 45,
+       "max_mib": 31697
+      }
+     ]
+    }
+   },
+   {
+    "context_each": 128000,
+    "chats": 4,
+    "read": {
+     "first_chat_s": {
+      "mean": 16.3,
+      "runs": [
+       16.19,
+       16.41
+      ]
+     },
+     "last_chat_s": {
+      "mean": 54.94,
+      "runs": [
+       54.8,
+       55.07
+      ]
+     },
+     "tok_s_in_sum": {
+      "mean": 9289,
+      "runs": [
+       9314,
+       9265
+      ]
+     },
+     "cards": [
+      {
+       "w": 217,
+       "core_mhz": 1272,
+       "max_c": 63,
+       "max_mib": 32157
+      },
+      {
+       "w": 89,
+       "core_mhz": 1472,
+       "max_c": 44,
+       "max_mib": 31985
+      }
+     ]
+    },
+    "write": {
+     "output_tokens_each": 768,
+     "tok_s_each": {
+      "mean": 150.2,
+      "runs": [
+       149.9,
+       150.5
+      ]
+     },
+     "tok_s_in_sum": {
+      "mean": 600.8,
+      "runs": [
+       599.8,
+       601.9
+      ]
+     },
+     "tok_s_over_the_whole_time": {
+      "mean": 560.4,
+      "runs": [
+       557.6,
+       563.1
+      ]
+     },
+     "cards": [
+      {
+       "w": 208,
+       "core_mhz": 1528,
+       "max_c": 62,
+       "max_mib": 31881
+      },
+      {
+       "w": 176,
+       "core_mhz": 1388,
+       "max_c": 46,
+       "max_mib": 31697
+      }
+     ]
+    }
+   }
+  ],
+  "law_again": [
+   {
+    "context_each": 128000,
+    "chats": 3,
+    "read": {
+     "first_chat_s": {
+      "mean": 15.85,
+      "runs": [
+       15.83,
+       15.87
+      ]
+     },
+     "last_chat_s": {
+      "mean": 40.41,
+      "runs": [
+       40.41,
+       40.4
+      ]
+     },
+     "tok_s_in_sum": {
+      "mean": 9474,
+      "runs": [
+       9475,
+       9472
+      ]
+     },
+     "cards": [
+      {
+       "w": 210,
+       "core_mhz": 1271,
+       "max_c": 65,
+       "max_mib": 32157
+      },
+      {
+       "w": 94,
+       "core_mhz": 1478,
+       "max_c": 45,
+       "max_mib": 31985
+      }
+     ]
+    },
+    "write": {
+     "output_tokens_each": 768,
+     "tok_s_each": {
+      "mean": 118.9,
+      "runs": [
+       115.0,
+       122.8
+      ]
+     },
+     "tok_s_in_sum": {
+      "mean": 356.8,
+      "runs": [
+       345.1,
+       368.4
+      ]
+     },
+     "tok_s_over_the_whole_time": {
+      "mean": 321.0,
+      "runs": [
+       328.0,
+       313.9
+      ]
+     },
+     "cards": [
+      {
+       "w": 199,
+       "core_mhz": 1530,
+       "max_c": 62,
+       "max_mib": 31881
+      },
+      {
+       "w": 172,
+       "core_mhz": 1435,
+       "max_c": 47,
+       "max_mib": 31697
+      }
+     ]
+    }
+   }
+  ]
+ },
  "four_full_slots": {
   "power_w_by_stage": [
    230,
