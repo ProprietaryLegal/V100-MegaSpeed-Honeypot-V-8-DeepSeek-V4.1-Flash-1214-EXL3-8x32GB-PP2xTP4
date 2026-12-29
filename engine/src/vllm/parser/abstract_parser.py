@@ -320,9 +320,13 @@ class Parser:
         delta_token_ids: list[int],
         request: ChatCompletionRequest | ResponsesRequest,
         prompt_token_ids: list[int] | None = None,
+        *,
+        finish_reason: str | None = None,
     ) -> DeltaMessage | None:
         """Parse a single streaming delta, orchestrating reasoning then
         tool call extraction via internal stream state.
+
+        ``finish_reason``: the answer's last delta says why it ended.
         """
 
 
@@ -453,8 +457,13 @@ class DelegatingParser(Parser):
             were parsed
         """
         function_calls: list[FunctionCall] = []
+        # A parser without a JSON form reads a forced choice like "auto", as in
+        # _extract_tool_calls_streaming.
+        forced_as_json = (
+            self._tool_parser is None or self._tool_parser.supports_required_and_named
+        )
 
-        if request.tool_choice and isinstance(
+        if forced_as_json and isinstance(
             request.tool_choice,
             (ToolChoiceFunction, ChatCompletionNamedToolChoiceParam),
         ):
@@ -466,7 +475,7 @@ class DelegatingParser(Parser):
             )
             return function_calls, None  # Clear content since tool is called.
 
-        if request.tool_choice == "required":
+        if forced_as_json and request.tool_choice == "required":
             # Required tool calls - parse JSON
             tool_calls = []
             with contextlib.suppress(ValidationError):
@@ -486,7 +495,8 @@ class DelegatingParser(Parser):
         if (
             self._tool_parser is not None
             and enable_auto_tools
-            and (request.tool_choice == "auto" or request.tool_choice is None)
+            and (request.tool_choice in ("auto", None) or not forced_as_json)
+            and request.tool_choice != "none"
         ):
             # Automatic Tool Call Parsing
             tool_call_info = self._tool_parser.extract_tool_calls(
@@ -587,7 +597,7 @@ class DelegatingParser(Parser):
         tool_call_id_type: str = "random",
         function_name_returned: bool = False,
     ) -> tuple[DeltaMessage | None, bool]:
-        if request.tool_choice == "none":
+        if request.tool_choice == "none" or not request.tools:
             # Like the non-streaming path, return tool-call markup as content
             # instead of parsing calls the request does not allow
             # (vllm-project/vllm#42752). An empty delta after some text keeps
@@ -641,6 +651,31 @@ class DelegatingParser(Parser):
             request,  # type: ignore[arg-type]
         ), False
 
+    def _finish_tool_calls_streaming(
+        self, delta_message: DeltaMessage | None, finish_reason: str
+    ) -> DeltaMessage | None:
+        """The answer's last delta, with what the tool parser had still held back."""
+        assert self._tool_parser is not None
+        self._tool_parser.finish_reason = finish_reason
+        held = self._tool_parser.finish_streaming()
+        if held is None or delta_message is None:
+            return delta_message or held
+        if held.content:
+            delta_message.content = (delta_message.content or "") + held.content
+        calls = list(delta_message.tool_calls)
+        latest = {call.index: call.function for call in calls}
+        for call in held.tool_calls:
+            function = latest.get(call.index)
+            if function is None or call.function is None:
+                calls.append(call)
+            else:
+                function.arguments = (function.arguments or "") + (
+                    call.function.arguments or ""
+                )
+        # Assigned, not appended to: only a field that was set is sent.
+        delta_message.tool_calls = calls
+        return delta_message
+
     def is_reasoning_end(self, input_ids: list[int]) -> bool:
         if self._reasoning_parser is None:
             return False
@@ -674,6 +709,8 @@ class DelegatingParser(Parser):
         delta_token_ids: list[int],
         request: ChatCompletionRequest | ResponsesRequest,
         prompt_token_ids: list[int] | None = None,
+        *,
+        finish_reason: str | None = None,
     ) -> DeltaMessage | None:
         state = self._stream_state
 
@@ -735,6 +772,10 @@ class DelegatingParser(Parser):
                     function_name_returned=state.function_name_returned,
                 )
             )
+            if finish_reason is not None:
+                delta_message = self._finish_tool_calls_streaming(
+                    delta_message, finish_reason
+                )
             if reasoning:
                 if not delta_message:
                     delta_message = DeltaMessage()

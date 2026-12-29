@@ -117,6 +117,12 @@ def _text_only_message(message):
     _text_only(message.get("content_blocks"))
 
 
+def _without_header(prompt):
+    """The prompt without the assistant header at its end, which is two control tokens."""
+    text = prompt[: prompt.rindex("<｜Assistant｜>")]
+    return Prompt1214(text, prompt.special_spans[:-2]) if isinstance(prompt, Prompt1214) else text
+
+
 def get_deepseek_v41_tokenizer(tokenizer: HfTokenizer) -> HfTokenizer:
     wrapped = copy.copy(tokenizer)
     added_vocab, size = tokenizer.get_added_vocab(), len(tokenizer)
@@ -155,6 +161,13 @@ def get_deepseek_v41_tokenizer(tokenizer: HfTokenizer) -> HfTokenizer:
                     drop_thinking=kwargs.get("drop_thinking", True),
                     reasoning_effort=effort,
                 )
+            if (
+                not kwargs.get("add_generation_prompt", True)
+                and not tools
+                and [message.get("role") for message in conversation] == ["system"]
+            ):
+                # Whoever looks for the end of a shared system prompt asks for it alone (_PrefixCacheBoundaries).
+                prompt = _without_header(prompt)
             if not kwargs.get("tokenize", True):
                 return prompt
             options = {

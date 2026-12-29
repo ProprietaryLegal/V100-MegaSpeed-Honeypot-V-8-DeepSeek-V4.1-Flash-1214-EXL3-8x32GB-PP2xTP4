@@ -2,8 +2,8 @@
 # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
 """VLLM_V41_FRONT_LEAN: encoding_1214.encode_messages with one copy of the chat instead of dozens.
 
-encoding_1214.py is the checkpoint's own encoder, kept byte for byte. A long chat is slow in it for three reasons that
-have nothing to do with the format: it copies the message tree three times (copy.deepcopy), it builds the prompt with
+encoding_1214.py is the checkpoint's own encoder with one repair (its header). A long chat is slow in it for three reasons
+that have nothing to do with the format: it copies the message tree three times (copy.deepcopy), it builds the prompt with
 ``prompt += message`` (the whole text once more for every message) and it searches the last user message once per
 message. This file renders the same messages with the same helpers and templates into a list of pieces and joins them
 once. THE RULE: the text and special_spans equal the reference's for every input, and an input the reference refuses is
@@ -171,7 +171,10 @@ def _message_pieces(
         _assistant_pieces(msg, calls, thinking and not after_task and (not drop or index > last_user), out)
     if index + 1 < len(messages) and messages[index + 1].get("role") not in ("assistant", "latest_reminder"):
         return
-    if role == "user" or (role == "system" and index > 0):
+    if role == "user" or (
+        role == "system"
+        and (index > 0 or index + 1 == len(messages) or messages[index + 1].get("role") == "assistant")
+    ):
         opens = thinking and (not drop or index >= last_user)
         out.append(_special(ref.ASSISTANT_SP_TOKEN))
         out.append(_special(ref.thinking_start_token if opens else ref.thinking_end_token))

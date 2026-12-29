@@ -68,6 +68,9 @@ class ToolParser:
         self.current_tool_id: int = -1
         self.current_tool_name_sent: bool = False
         self.streamed_args_for_tool: list[str] = []
+        # Why the answer ended, None if it goes on or nobody has said. The routes set it
+        # before they let the answer's end be read.
+        self.finish_reason: str | None = None
 
         self.model_tokenizer = tokenizer
         if tools:
@@ -189,6 +192,14 @@ class ToolParser:
         raise NotImplementedError(
             "AbstractToolParser.extract_tool_calls_streaming has not been implemented!"
         )
+
+    def finish_streaming(self) -> DeltaMessage | None:
+        """
+        Called once after the last extract_tool_calls_streaming of an answer.
+        A parser that holds characters back (they may be the beginning of a tag)
+        returns them here. Otherwise the client never gets them.
+        """
+        return None
 
 
 class ToolParserManager:

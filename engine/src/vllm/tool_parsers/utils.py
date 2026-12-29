@@ -156,18 +156,25 @@ def _extract_tool_info(
         raise TypeError(f"Unsupported tool type: {type(tool)}")
 
 
+def find_tool_schema(
+    tools: list[Tool] | None,
+    tool_name: str,
+) -> dict[str, Any] | None:
+    """Find a tool by name and return the schema of its parameters: {} if it has
+    none, None if there is no such tool."""
+    for tool in tools or ():
+        name, params = _extract_tool_info(tool)
+        if name == tool_name:
+            return params or {}
+    return None
+
+
 def find_tool_properties(
     tools: list[Tool] | None,
     tool_name: str,
 ) -> dict[str, Any]:
     """Find a tool by name and return its properties dict, or {}."""
-    if not tools:
-        return {}
-    for tool in tools:
-        name, params = _extract_tool_info(tool)
-        if name == tool_name:
-            return (params or {}).get("properties", {})
-    return {}
+    return (find_tool_schema(tools, tool_name) or {}).get("properties") or {}
 
 
 def _params_or_empty_object(params: dict[str, Any] | None) -> dict[str, Any]:

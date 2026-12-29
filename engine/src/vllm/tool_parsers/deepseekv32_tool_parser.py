@@ -1,12 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
 
+import contextlib
 import json
 import uuid
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass
+from enum import Enum, auto
 from typing import Any, Literal
 
-import regex as re
+from pydantic import JsonValue
 
 from vllm.entrypoints.openai.chat_completion.protocol import (
     ChatCompletionRequest,
@@ -26,14 +29,95 @@ from vllm.tool_parsers.abstract_tool_parser import (
     Tool,
     ToolParser,
 )
+from vllm.tool_parsers.dsml_reader import (
+    CallBroken,
+    CallClosed,
+    CallOpened,
+    Dialect,
+    DsmlReader,
+    Event,
+    Layout,
+    Shape,
+    Text,
+    ValueClosed,
+    ValueOpened,
+    ValuePiece,
+)
 from vllm.tool_parsers.utils import (
     coerce_to_schema_type,
     extract_types_from_schema,
     find_tool_properties,
-    partial_tag_overlap,
+    find_tool_schema,
 )
 
 logger = init_logger(__name__)
+
+# One encoder for all pieces of a stream: json.dumps would make a new one for each.
+_to_json = json.JSONEncoder(ensure_ascii=False).encode
+
+# What a JSON value can begin with, and the blanks that may stand before it.
+_JSON_STARTS = frozenset('{["-0123456789tfn')
+_JSON_BLANKS = " \t\n\r"
+
+# Models sometimes put all the arguments into one parameter of this name.
+_WRAPPERS = ("arguments", "input")
+
+
+def read_json(text: str) -> JsonValue:
+    """The JSON value that ``text`` is. ValueError if it is none.
+
+    Python also reads and writes NaN and Infinity, which are no JSON and break clients.
+    """
+    try:
+        value = json.loads(text)
+        json.dumps(value, allow_nan=False)
+    except RecursionError as error:
+        raise ValueError("nested too deep") from error
+    return value
+
+
+def _is_json(text: str) -> bool:
+    try:
+        read_json(text)
+    except ValueError:
+        return False
+    return True
+
+
+class _Passing(Enum):
+    """How a stream passes a value on."""
+
+    WORDS = auto()
+    """A string, piece by piece."""
+    JSON_PIECES = auto()
+    """The JSON text of an object or a list, piece by piece."""
+    CONVERTED = auto()
+    """At its end: numbers, and all whose type only the whole value shows."""
+    WRAPPER = auto()
+    """At the call's end: it may hold all the arguments in one."""
+
+
+@dataclass
+class _StreamedValue:
+    name: str
+    passing: _Passing
+    named: bool = False
+    """Its name has been sent."""
+    json_begun: bool = False
+    """More than blanks has come."""
+
+
+@dataclass
+class _StreamedCall:
+    """The open call of a stream."""
+
+    index: int
+    name: str
+    value: _StreamedValue | None = None
+    wrapper: ValueClosed | None = None
+    """A first value that may hold all the arguments. It waits for what follows."""
+    readable: bool = True
+    """What was sent of the arguments is JSON as far as it goes."""
 
 
 class DeepSeekV32ToolParser(ToolParser):
@@ -51,50 +135,16 @@ class DeepSeekV32ToolParser(ToolParser):
     </｜DSML｜function_calls>
     """
 
-    tool_call_start_token: str = "<｜DSML｜function_calls>"
-    tool_call_end_token: str = "</｜DSML｜function_calls>"
-    invoke_tag_name: str = "invoke"
-    parameter_tag_name: str = "parameter"
+    dialect: Dialect = Dialect(blocks=("function_calls",))
 
     def __init__(self, tokenizer: TokenizerLike, tools: list[Tool] | None = None):
         super().__init__(tokenizer, tools)
 
-        self.prev_tool_call_arr: list[dict] = []
-
         # Streaming state
         self.current_tool_index: int = 0
-        self._sent_content_idx: int = 0
-        self._buffer: str = ""
-        self._in_tool_calls: bool = False
-        self._active_tool_index: int | None = None
-        self._active_tool_name: str | None = None
-        self._active_param_name: str | None = None
-        self._active_param_string_attr: str | None = None
-        self._active_param_mode: str | None = None
-        self._active_param_parts: list[str] = []
-        self._args_started: list[bool] = []
-
-        # Regex patterns for complete parsing
-        self.tool_call_complete_regex = re.compile(
-            re.escape(self.tool_call_start_token)
-            + r"(.*?)"
-            + re.escape(self.tool_call_end_token),
-            re.DOTALL,
-        )
-        invoke = re.escape(self.invoke_tag_name)
-        parameter = re.escape(self.parameter_tag_name)
-        self.invoke_complete_regex = re.compile(
-            rf'<｜DSML｜{invoke}\s+name="([^"]+)"\s*>(.*?)</｜DSML｜{invoke}>',
-            re.DOTALL,
-        )
-        self.parameter_complete_regex = re.compile(
-            rf'<｜DSML｜{parameter}\s+name="([^"]+)"\s+string="(true|false)"\s*>(.*?)</｜DSML｜{parameter}>',
-            re.DOTALL,
-        )
-        self.invoke_start_regex = re.compile(rf'<｜DSML｜{invoke}\s+name="([^"]+)"\s*>')
-        self.parameter_start_regex = re.compile(
-            rf'<｜DSML｜{parameter}\s+name="([^"]+)"\s+string="(true|false)"\s*>'
-        )
+        self._reader = self._new_reader()
+        self._call: _StreamedCall | None = None
+        self._warned: set[Shape] = set()
 
         if not self.model_tokenizer:
             raise ValueError(
@@ -124,62 +174,71 @@ class DeepSeekV32ToolParser(ToolParser):
         """Generate a unique tool call ID."""
         return f"call_{uuid.uuid4().hex[:24]}"
 
-    def _parse_invoke_params(self, invoke_str: str) -> dict[str, tuple[str, str]]:
-        param_dict: dict[str, tuple[str, str]] = {}
-        for param_name, string_attr, param_val in self.parameter_complete_regex.findall(
-            invoke_str
-        ):
-            param_dict[param_name] = (param_val, string_attr)
-        return param_dict
+    def _new_reader(self) -> DsmlReader:
+        return DsmlReader(
+            self.dialect, lambda name: find_tool_schema(self.tools, name) is not None
+        )
 
-    @staticmethod
-    def _repair_param_dict(
-        param_dict: dict[str, Any],
-        param_config: dict[str, Any],
-    ) -> dict[str, Any]:
-        """Unwrap single 'arguments' / 'input' wrappers when the wrapper
-        is not part of the requested tool schema and the wrapped object
-        matches the schema fields."""
-        allowed = set(param_config.keys())
-        for wrapper in ("arguments", "input"):
-            if set(param_dict.keys()) != {wrapper} or wrapper in allowed:
-                continue
-            inner = param_dict[wrapper]
-            if isinstance(inner, str):
-                try:
-                    inner = json.loads(inner)
-                except json.JSONDecodeError:
-                    return param_dict
-            if isinstance(inner, dict) and set(inner.keys()).issubset(allowed):
-                return inner
-        return param_dict
+    def _finish(self, reader: DsmlReader) -> list[Event]:
+        cut = self.finish_reason not in (None, "stop")
+        return reader.finish(self._has_all_arguments, cut)
 
-    def _convert_params_with_schema(
-        self,
-        function_name: str,
-        param_dict: dict[str, tuple[str, str]],
-    ) -> dict[str, Any]:
-        """Convert raw string param values using the tool schema types."""
-        param_config = find_tool_properties(self.tools, function_name)
-
-        converted: dict[str, Any] = {}
-        for name, (value, string_attr) in param_dict.items():
-            if string_attr == "true":
-                converted[name] = value
-                continue
-
-            param_types = extract_types_from_schema(param_config.get(name, {}))
-            converted[name] = coerce_to_schema_type(value, param_types)
-        return self._repair_param_dict(converted, param_config)
-
-    def _get_param_config(self, function_name: str | None) -> dict[str, Any]:
-        if not function_name or not self.tools:
-            return {}
+    def _get_param_config(self, function_name: str) -> dict[str, Any]:
         return find_tool_properties(self.tools, function_name)
 
+    def _has_all_arguments(self, function_name: str, given: set[str]) -> bool:
+        schema = find_tool_schema(self.tools, function_name)
+        if schema is None or (schema.get("properties") and not given):
+            return False
+        return given.issuperset(schema.get("required") or ())
+
+    def _json_argument(self, text: str, types: list[str]) -> JsonValue:
+        """The value of a parameter that the model marked as JSON."""
+        return coerce_to_schema_type(text, types)
+
+    def _argument(self, function_name: str, given: ValueClosed) -> JsonValue:
+        if given.string:
+            return given.value
+        known = self._get_param_config(function_name)
+        types = extract_types_from_schema(known.get(given.name))
+        if given.string is None and given.name in known:
+            # The model did not say what the value is. The schema does.
+            return coerce_to_schema_type(given.value, types)
+        return self._json_argument(given.value, types)
+
+    def _may_wrap(self, function_name: str, name: str) -> bool:
+        """This parameter may hold all the arguments in one: the tool's schema says what
+        the tool takes, and the name is not in it."""
+        schema = find_tool_schema(self.tools, function_name) or {}
+        return (
+            name in _WRAPPERS
+            and "properties" in schema
+            and name not in self._get_param_config(function_name)
+        )
+
+    def _arguments(
+        self, function_name: str, given: list[ValueClosed]
+    ) -> dict[str, JsonValue]:
+        """The arguments of a whole call, out of their wrapper if they are in one."""
+        arguments = {one.name: self._argument(function_name, one) for one in given}
+        if len(given) == 1 and self._may_wrap(function_name, given[0].name):
+            inner = arguments[given[0].name]
+            if isinstance(inner, str):
+                with contextlib.suppress(ValueError):
+                    inner = read_json(inner)
+            known = self._get_param_config(function_name)
+            if isinstance(inner, dict) and inner.keys() <= known.keys():
+                return inner
+        return arguments
+
     @staticmethod
-    def _json_escape_string_content(text: str) -> str:
-        return json.dumps(text, ensure_ascii=False)[1:-1]
+    def _warn(shape: Shape | None, warned: set[Shape]) -> None:
+        """Once for each shape in an answer, and never with its words: they may be a
+        client's. Tags that a broken call leaves behind are no shape of their own."""
+        if shape is None or shape in warned or (shape is Shape.STRAY_TAG and warned):
+            return
+        warned.add(shape)
+        logger.warning("Tool-call markup that could not be read: %s.", shape.value)
 
     def extract_tool_calls(
         self,
@@ -187,67 +246,60 @@ class DeepSeekV32ToolParser(ToolParser):
         request: ChatCompletionRequest,
     ) -> ExtractedToolCallInformation:
         """Extract tool calls from complete model output (non-streaming)."""
-        # Quick check
-        if self.tool_call_start_token not in model_output:
+        reader = self._new_reader()
+        events = iter(reader.feed(model_output) + self._finish(reader))
+        warned: set[Shape] = set()
+        content: list[str] = []
+        tool_calls: list[ToolCall] = []
+        for event in events:
+            if isinstance(event, CallOpened):
+                call = self._read_whole_call(event, events, warned)
+                if isinstance(call, ToolCall):
+                    tool_calls.append(call)
+                else:
+                    content.append(call)
+            elif isinstance(event, Text):
+                self._warn(event.shape, warned)
+                content.append(event.raw)
+        if not tool_calls:
             return ExtractedToolCallInformation(
                 tools_called=False, tool_calls=[], content=model_output
             )
+        return ExtractedToolCallInformation(
+            tools_called=True, tool_calls=tool_calls, content="".join(content) or None
+        )
 
-        try:
-            tool_calls = []
-
-            # Find all complete tool_call blocks
-            for tool_call_match in self.tool_call_complete_regex.findall(model_output):
-                # Find all invokes within this tool_call
-                for invoke_name, invoke_content in self.invoke_complete_regex.findall(
-                    tool_call_match
-                ):
-                    param_dict = self._parse_invoke_params(invoke_content)
-                    params = self._convert_params_with_schema(invoke_name, param_dict)
-                    tool_calls.append(
-                        ToolCall(
-                            type="function",
-                            function=FunctionCall(
-                                name=invoke_name,
-                                arguments=json.dumps(params, ensure_ascii=False),
-                            ),
-                        )
-                    )
-
-            if not tool_calls:
-                return ExtractedToolCallInformation(
-                    tools_called=False, tool_calls=[], content=model_output
+    def _read_whole_call(
+        self, opened: CallOpened, events: Iterator[Event], warned: set[Shape]
+    ) -> ToolCall | str:
+        """The call that begins here, or all of its text if it breaks."""
+        raw = [opened.raw]
+        given: list[ValueClosed] = []
+        for event in events:
+            raw.append(event.raw)
+            if isinstance(event, ValueClosed):
+                given.append(event)
+            elif isinstance(event, CallClosed):
+                return ToolCall(
+                    type="function",
+                    function=FunctionCall(
+                        name=opened.name,
+                        arguments=_to_json(self._arguments(opened.name, given)),
+                    ),
                 )
-
-            # Extract content before first tool call
-            first_tool_idx = model_output.find(self.tool_call_start_token)
-            content = model_output[:first_tool_idx] if first_tool_idx > 0 else None
-
-            return ExtractedToolCallInformation(
-                tools_called=True, tool_calls=tool_calls, content=content
-            )
-
-        except Exception:
-            logger.exception("Error extracting tool calls")
-            return ExtractedToolCallInformation(
-                tools_called=False, tool_calls=[], content=model_output
-            )
+            elif isinstance(event, CallBroken):
+                self._warn(event.shape, warned)
+                return "".join(raw)
+        raise RuntimeError("The reader finished an answer with a call still open.")
 
     def _reset_streaming_state(self):
         """Reset all streaming state."""
         self.current_tool_index = 0
-        self._sent_content_idx = 0
-        self._buffer = ""
-        self._in_tool_calls = False
-        self._active_tool_index = None
-        self._active_tool_name = None
-        self._active_param_name = None
-        self._active_param_string_attr = None
-        self._active_param_mode = None
-        self._active_param_parts.clear()
+        self._reader = self._new_reader()
+        self._call = None
+        self._warned.clear()
         self.prev_tool_call_arr.clear()
         self.streamed_args_for_tool.clear()
-        self._args_started.clear()
 
     def _add_tool_call_delta(
         self,
@@ -260,7 +312,12 @@ class DeepSeekV32ToolParser(ToolParser):
         arguments: str | None = None,
     ) -> None:
         if arguments:
+            # Both say exactly what was sent: the chat route compares them at the end
+            # and adds what is missing. Nothing is.
             self.streamed_args_for_tool[index] += arguments
+            self.prev_tool_call_arr[index]["arguments"] = self.streamed_args_for_tool[
+                index
+            ]
 
         if index not in tool_call_deltas:
             tool_call_deltas[index] = DeltaToolCall(
@@ -290,11 +347,9 @@ class DeepSeekV32ToolParser(ToolParser):
     ) -> None:
         index = self.current_tool_index
         self.current_tool_index += 1
-        self._active_tool_index = index
-        self._active_tool_name = name
-        self.prev_tool_call_arr.append({"name": name, "arguments": {}})
+        self._call = _StreamedCall(index, name)
+        self.prev_tool_call_arr.append({"name": name, "arguments": ""})
         self.streamed_args_for_tool.append("")
-        self._args_started.append(False)
         self._add_tool_call_delta(
             tool_call_deltas,
             index,
@@ -304,239 +359,211 @@ class DeepSeekV32ToolParser(ToolParser):
             arguments="",
         )
 
-    def _append_param_prefix(
+    def _send_name(
         self,
         tool_call_deltas: dict[int, DeltaToolCall],
         index: int,
         key: str,
-        *,
-        as_string: bool,
     ) -> None:
-        prefix = "{" if not self._args_started[index] else ","
-        self._args_started[index] = True
-        arguments = prefix + json.dumps(key, ensure_ascii=False) + ":"
-        if as_string:
-            arguments += '"'
-        self._add_tool_call_delta(tool_call_deltas, index, arguments=arguments)
-
-    def _append_json_param_value(
-        self,
-        tool_call_deltas: dict[int, DeltaToolCall],
-        index: int,
-        key: str,
-        value: Any,
-    ) -> None:
-        self._append_param_prefix(tool_call_deltas, index, key, as_string=False)
+        prefix = "," if self.streamed_args_for_tool[index] else "{"
         self._add_tool_call_delta(
             tool_call_deltas,
             index,
-            arguments=json.dumps(value, ensure_ascii=False),
+            arguments=prefix + _to_json(key) + ":",
         )
 
-    def _param_types_for_name(self, name: str) -> list[str]:
-        param_config = self._get_param_config(self._active_tool_name)
-        if name in param_config and isinstance(param_config[name], dict):
-            return extract_types_from_schema(param_config[name])
-        return ["string"]
-
-    @staticmethod
-    def _can_stream_raw_param(param_types: list[str]) -> bool:
+    def _passing(self, call: _StreamedCall, opened: ValueOpened) -> _Passing:
+        if not self.streamed_args_for_tool[call.index] and self._may_wrap(
+            call.name, opened.name
+        ):
+            return _Passing.WRAPPER
+        if opened.string:
+            return _Passing.WORDS
+        known = self._get_param_config(call.name)
+        types = extract_types_from_schema(known.get(opened.name))
+        if opened.string is None and opened.name in known and types == ["string"]:
+            return _Passing.WORDS
         # Scalars and unions need the complete value so streaming and
         # non-streaming share the same coercion fallback behavior.
-        return set(param_types).issubset({"object", "array"})
+        if set(types).issubset({"object", "array"}):
+            return _Passing.JSON_PIECES
+        return _Passing.CONVERTED
 
-    def _should_buffer_wrapper_param(self, name: str) -> bool:
-        if (
-            self._active_tool_index is None
-            or self._args_started[self._active_tool_index]
-        ):
-            return False
-        param_config = self._get_param_config(self._active_tool_name)
-        return bool(
-            param_config and name in ("arguments", "input") and name not in param_config
-        )
+    def _open_value(
+        self,
+        opened: ValueOpened,
+        tool_call_deltas: dict[int, DeltaToolCall],
+    ) -> None:
+        assert self._call is not None
+        call = self._call
+        # Another parameter follows, so the first one was no wrapper.
+        self._send_wrapper(tool_call_deltas, call)
+        call.value = _StreamedValue(opened.name, self._passing(call, opened))
+        if call.value.passing in (_Passing.WORDS, _Passing.JSON_PIECES):
+            self._send_name(tool_call_deltas, call.index, opened.name)
+            call.value.named = True
+        if call.value.passing is _Passing.WORDS:
+            self._add_tool_call_delta(tool_call_deltas, call.index, arguments='"')
 
-    def _finish_buffered_param(
+    def _pass_piece(
+        self,
+        raw: str,
+        tool_call_deltas: dict[int, DeltaToolCall],
+    ) -> None:
+        assert self._call is not None and self._call.value is not None
+        value = self._call.value
+        if value.passing is _Passing.WORDS:
+            raw = _to_json(raw)[1:-1]
+        elif value.passing is not _Passing.JSON_PIECES:
+            return
+        elif not value.json_begun and (words := raw.lstrip(_JSON_BLANKS)):
+            value.json_begun = True
+            if words[0] not in _JSON_STARTS:
+                # This is no JSON. Only blanks of it go out, or have gone out before.
+                value.passing = _Passing.CONVERTED
+                raw = raw[: -len(words)]
+        if raw:
+            self._add_tool_call_delta(tool_call_deltas, self._call.index, arguments=raw)
+
+    def _close_value(
+        self,
+        closed: ValueClosed,
+        tool_call_deltas: dict[int, DeltaToolCall],
+    ) -> None:
+        assert self._call is not None and self._call.value is not None
+        call, value = self._call, self._call.value
+        call.value = None
+        if value.passing is _Passing.WORDS:
+            self._add_tool_call_delta(tool_call_deltas, call.index, arguments='"')
+        elif value.passing is _Passing.WRAPPER:
+            call.wrapper = closed
+        elif value.passing is _Passing.CONVERTED or not value.json_begun:
+            self._send_argument(
+                tool_call_deltas,
+                call.index,
+                closed.name,
+                self._argument(call.name, closed),
+                named=value.named,
+            )
+        else:
+            # An object's end has always been a piece of its own, even an empty one.
+            self._add_tool_call_delta(tool_call_deltas, call.index, arguments="")
+            if not _is_json(closed.value):
+                self._warn(Shape.NOT_JSON, self._warned)
+                call.readable = False
+
+    def _send_argument(
         self,
         tool_call_deltas: dict[int, DeltaToolCall],
         index: int,
+        key: str,
+        value: JsonValue,
+        *,
+        named: bool = False,
     ) -> None:
-        assert self._active_param_name is not None
-        assert self._active_param_string_attr is not None
-        raw_value = "".join(self._active_param_parts)
-        converted = self._convert_params_with_schema(
-            self._active_tool_name or "",
-            {self._active_param_name: (raw_value, self._active_param_string_attr)},
+        if not named:
+            self._send_name(tool_call_deltas, index, key)
+        self._add_tool_call_delta(tool_call_deltas, index, arguments=_to_json(value))
+
+    def _send_wrapper(
+        self,
+        tool_call_deltas: dict[int, DeltaToolCall],
+        call: _StreamedCall,
+        *,
+        alone: bool = False,
+    ) -> None:
+        """Send the value that was held as a possible wrapper. ``alone``: the call has
+        ended and has no other parameter."""
+        if call.wrapper is None:
+            return
+        held, call.wrapper = call.wrapper, None
+        arguments = (
+            self._arguments(call.name, [held])
+            if alone
+            else {held.name: self._argument(call.name, held)}
         )
-        for key, value in converted.items():
-            self._append_json_param_value(tool_call_deltas, index, key, value)
+        for key, argument in arguments.items():
+            self._send_argument(tool_call_deltas, call.index, key, argument)
 
     def _close_streaming_tool_call(
         self,
         tool_call_deltas: dict[int, DeltaToolCall],
     ) -> None:
-        index = self._active_tool_index
-        if index is None:
-            return
+        assert self._call is not None
+        call, self._call = self._call, None
+        self._send_wrapper(tool_call_deltas, call, alone=True)
+        if call.readable:
+            suffix = "}" if self.streamed_args_for_tool[call.index] else "{}"
+            self._add_tool_call_delta(tool_call_deltas, call.index, arguments=suffix)
+        else:
+            self._leave_unfinished(tool_call_deltas, call.index)
 
-        suffix = "}" if self._args_started[index] else "{}"
-        self._add_tool_call_delta(tool_call_deltas, index, arguments=suffix)
-        streamed = self.streamed_args_for_tool[index]
-        try:
-            json.loads(streamed)
-        except json.JSONDecodeError:
-            logger.exception("Failed to finalize DeepSeek DSML streaming tool call")
-        # Store the exact streamed text, not json.loads(streamed). When the
-        # closing tags arrive in the same step as EOS (common with speculative
-        # decoding), the chat serving's final-chunk check sends
-        # expected.replace(streamed_minus_latest_delta, "", 1) in place of the
-        # latest delta, taking str arguments verbatim and json.dumps()-ing
-        # anything else. json.dumps uses ", " / ": " separators while this
-        # parser streams compact JSON (and raw object/array text), so the
-        # replace matched nothing and the client received the whole object a
-        # second time after the unterminated stream.
-        self.prev_tool_call_arr[index] = {
-            "name": self._active_tool_name,
-            "arguments": streamed,
-        }
-
-        self._active_tool_index = None
-        self._active_tool_name = None
-        self._active_param_name = None
-        self._active_param_string_attr = None
-        self._active_param_mode = None
-        self._active_param_parts.clear()
-
-    def _process_streaming_buffer(
+    def _break_streaming_tool_call(
         self,
-        content_parts: list[str],
+        broken: CallBroken,
         tool_call_deltas: dict[int, DeltaToolCall],
     ) -> None:
-        parameter_end_token = f"</｜DSML｜{self.parameter_tag_name}>"
-        invoke_end_token = f"</｜DSML｜{self.invoke_tag_name}>"
+        """The call's name has gone out and cannot be taken back. What the client has
+        of its arguments stays recognizably unfinished, so that nobody runs it."""
+        assert self._call is not None
+        call, self._call = self._call, None
+        self._warn(broken.shape, self._warned)
+        self._send_wrapper(tool_call_deltas, call)
+        value = call.value
+        if (
+            value is not None
+            and broken.value is not None
+            and value.passing in (_Passing.CONVERTED, _Passing.WRAPPER)
+        ):
+            # Held until now. The start of a string is no whole value of any kind.
+            if not value.named:
+                self._send_name(tool_call_deltas, call.index, value.name)
+            self._add_tool_call_delta(
+                tool_call_deltas,
+                call.index,
+                arguments=_to_json(broken.value)[:-1],
+            )
+        self._leave_unfinished(tool_call_deltas, call.index)
 
-        while True:
-            if not self._in_tool_calls:
-                start_idx = self._buffer.find(self.tool_call_start_token)
-                if start_idx == -1:
-                    overlap = partial_tag_overlap(
-                        self._buffer, self.tool_call_start_token
-                    )
-                    sendable_idx = len(self._buffer) - overlap
-                    if sendable_idx > 0:
-                        content_parts.append(self._buffer[:sendable_idx])
-                        self._buffer = self._buffer[sendable_idx:]
-                    return
+    def _leave_unfinished(
+        self,
+        tool_call_deltas: dict[int, DeltaToolCall],
+        index: int,
+    ) -> None:
+        """Clients read empty arguments as ``{}``, and what was sent may happen to be
+        whole JSON. An open brace at its end is neither."""
+        sent = self.streamed_args_for_tool[index]
+        if not sent or _is_json(sent):
+            self._add_tool_call_delta(tool_call_deltas, index, arguments="{")
 
-                if start_idx > 0:
-                    content_parts.append(self._buffer[:start_idx])
-                    self._buffer = self._buffer[start_idx:]
-                    continue
-
-                self._buffer = self._buffer[len(self.tool_call_start_token) :]
-                self._in_tool_calls = True
-                continue
-
-            if self._active_tool_index is None:
-                stripped_len = len(self._buffer) - len(self._buffer.lstrip())
-                if stripped_len:
-                    self._buffer = self._buffer[stripped_len:]
-                    continue
-
-                if self._buffer.startswith(self.tool_call_end_token):
-                    self._buffer = self._buffer[len(self.tool_call_end_token) :]
-                    self._in_tool_calls = False
-                    continue
-
-                match = self.invoke_start_regex.match(self._buffer)
-                if match is None:
-                    return
-
-                self._buffer = self._buffer[match.end() :]
-                self._begin_streaming_tool_call(match.group(1), tool_call_deltas)
-                continue
-
-            index = self._active_tool_index
-
-            if self._active_param_mode is not None:
-                end_pos = self._buffer.find(parameter_end_token)
-                if end_pos != -1:
-                    raw_content = self._buffer[:end_pos]
-                    self._buffer = self._buffer[end_pos + len(parameter_end_token) :]
-                    if self._active_param_mode in ("wrapper", "buffered"):
-                        self._active_param_parts.append(raw_content)
-                        self._finish_buffered_param(tool_call_deltas, index)
-                    elif self._active_param_mode == "string":
-                        arguments = self._json_escape_string_content(raw_content) + '"'
-                        self._add_tool_call_delta(
-                            tool_call_deltas, index, arguments=arguments
-                        )
-                    else:
-                        self._add_tool_call_delta(
-                            tool_call_deltas, index, arguments=raw_content
-                        )
-
-                    self._active_param_name = None
-                    self._active_param_string_attr = None
-                    self._active_param_mode = None
-                    self._active_param_parts.clear()
-                    continue
-
-                overlap = partial_tag_overlap(self._buffer, parameter_end_token)
-                safe_len = len(self._buffer) - overlap
-                if safe_len > 0:
-                    raw_content = self._buffer[:safe_len]
-                    self._buffer = self._buffer[safe_len:]
-                    if self._active_param_mode in ("wrapper", "buffered"):
-                        self._active_param_parts.append(raw_content)
-                    elif self._active_param_mode == "string":
-                        self._add_tool_call_delta(
-                            tool_call_deltas,
-                            index,
-                            arguments=self._json_escape_string_content(raw_content),
-                        )
-                    else:
-                        self._add_tool_call_delta(
-                            tool_call_deltas, index, arguments=raw_content
-                        )
-                return
-
-            stripped_len = len(self._buffer) - len(self._buffer.lstrip())
-            if stripped_len:
-                self._buffer = self._buffer[stripped_len:]
-                continue
-
-            if self._buffer.startswith(invoke_end_token):
-                self._buffer = self._buffer[len(invoke_end_token) :]
-                self._close_streaming_tool_call(tool_call_deltas)
-                continue
-
-            match = self.parameter_start_regex.match(self._buffer)
-            if match is None:
-                return
-
-            self._buffer = self._buffer[match.end() :]
-            name = match.group(1)
-            string_attr = match.group(2)
-            self._active_param_name = name
-            self._active_param_string_attr = string_attr
-
-            if self._should_buffer_wrapper_param(name):
-                self._active_param_mode = "wrapper"
-                continue
-
-            if string_attr == "true":
-                self._append_param_prefix(tool_call_deltas, index, name, as_string=True)
-                self._active_param_mode = "string"
-                continue
-
-            param_types = self._param_types_for_name(name)
-            if not self._can_stream_raw_param(param_types):
-                self._active_param_mode = "buffered"
-                continue
-
-            self._append_param_prefix(tool_call_deltas, index, name, as_string=False)
-            self._active_param_mode = "raw"
+    def _delta(self, events: list[Event]) -> DeltaMessage | None:
+        content_parts: list[str] = []
+        tool_call_deltas: dict[int, DeltaToolCall] = {}
+        for event in events:
+            match event:
+                case Text():
+                    self._warn(event.shape, self._warned)
+                    content_parts.append(event.raw)
+                case CallOpened():
+                    self._begin_streaming_tool_call(event.name, tool_call_deltas)
+                case ValueOpened():
+                    self._open_value(event, tool_call_deltas)
+                case ValuePiece():
+                    self._pass_piece(event.raw, tool_call_deltas)
+                case ValueClosed():
+                    self._close_value(event, tool_call_deltas)
+                case CallClosed():
+                    self._close_streaming_tool_call(tool_call_deltas)
+                case CallBroken():
+                    self._break_streaming_tool_call(event, tool_call_deltas)
+                case Layout():
+                    pass
+        if not content_parts and not tool_call_deltas:
+            return None
+        return DeltaMessage(
+            content="".join(content_parts) or None,
+            tool_calls=list(tool_call_deltas.values()),
+        )
 
     def extract_tool_calls_streaming(
         self,
@@ -558,16 +585,9 @@ class DeepSeekV32ToolParser(ToolParser):
         if not previous_text:
             self._reset_streaming_state()
 
-        self._buffer += delta_text
-        content_parts: list[str] = []
-        tool_call_deltas: dict[int, DeltaToolCall] = {}
-        self._process_streaming_buffer(content_parts, tool_call_deltas)
-
-        if content_parts or tool_call_deltas:
-            content = "".join(content_parts) or None
-            return DeltaMessage(
-                content=content, tool_calls=list(tool_call_deltas.values())
-            )
+        delta = self._delta(self._reader.feed(delta_text))
+        if delta is not None:
+            return delta
 
         # Empty delta with token ids means EOS or closing tag; return
         # non-None so the serving framework can finalize finish_reason.
@@ -575,3 +595,6 @@ class DeepSeekV32ToolParser(ToolParser):
             return DeltaMessage(content="")
 
         return None
+
+    def finish_streaming(self) -> DeltaMessage | None:
+        return self._delta(self._finish(self._reader))

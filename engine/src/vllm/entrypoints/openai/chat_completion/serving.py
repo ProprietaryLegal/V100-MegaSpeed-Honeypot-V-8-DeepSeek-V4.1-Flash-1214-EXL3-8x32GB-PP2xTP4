@@ -887,6 +887,7 @@ class OpenAIServingChat(OpenAIServing):
                             delta_token_ids=as_list(output.token_ids),
                             request=request,
                             prompt_token_ids=res.prompt_token_ids,
+                            finish_reason=output.finish_reason,
                         )
                         if delta_message and delta_message.tool_calls:
                             tools_streamed[i] = True
@@ -1039,10 +1040,14 @@ class OpenAIServingChat(OpenAIServing):
 
                             # check to see if there's anything left to stream
                             remaining_call = expected_call.replace(actual_call, "", 1)
-                            # set that as a delta message
-                            delta_message = self._create_remaining_args_delta(
-                                delta_message, remaining_call, index
-                            )
+                            # set that as a delta message. If nothing is left, the
+                            # delta keeps its text and the pieces of other calls.
+                            if tool_parser.streamed_args_for_tool[index] != (
+                                expected_call
+                            ):
+                                delta_message = self._create_remaining_args_delta(
+                                    delta_message, remaining_call, index
+                                )
 
                         # Send the finish response for each request.n only once
                         # In OpenAI's API, when a tool is called, the
@@ -1299,6 +1304,7 @@ class OpenAIServingChat(OpenAIServing):
                 content=content,
                 enable_auto_tools=self.enable_auto_tools,
                 tool_parser_cls=self.tool_parser,
+                finish_reason=output.finish_reason,
             )
             if is_mistral_tokenizer(tokenizer):
                 from vllm.tool_parsers.mistral_tool_parser import MistralToolCall
@@ -1306,6 +1312,18 @@ class OpenAIServingChat(OpenAIServing):
                 tool_call_class: type[ToolCall] = MistralToolCall
             else:
                 tool_call_class = ToolCall
+
+            # A parser without a JSON form reads a forced choice like "auto" (see
+            # _parse_tool_calls_from_content): there may be text too, or no call.
+            tool_choice = request.tool_choice
+            if (
+                self.enable_auto_tools
+                and self.tool_parser
+                and not self.tool_parser.supports_required_and_named
+                and request.tools
+                and tool_choice != "none"
+            ):
+                tool_choice = "auto"
 
             use_mistral_tool_parser = request._grammar_from_tool_parser
             if use_mistral_tool_parser:
@@ -1331,10 +1349,7 @@ class OpenAIServingChat(OpenAIServing):
             ):
                 message = ChatMessage(role=role, reasoning=reasoning, content=content)
 
-            elif (
-                request.tool_choice
-                and type(request.tool_choice) is ChatCompletionNamedToolChoiceParam
-            ):
+            elif type(tool_choice) is ChatCompletionNamedToolChoiceParam:
                 tool_call_class_items = []
                 tool_calls = tool_calls or []
                 for idx, tc in enumerate(tool_calls):
@@ -1367,7 +1382,7 @@ class OpenAIServingChat(OpenAIServing):
                     tool_calls=tool_call_class_items,
                 )
 
-            elif request.tool_choice and request.tool_choice == "required":
+            elif tool_choice == "required":
                 tool_call_class_items = []
                 tool_calls = tool_calls or []
                 for idx, tool_call in enumerate(tool_calls):
@@ -1404,13 +1419,13 @@ class OpenAIServingChat(OpenAIServing):
 
             # if the request doesn't use tool choice
             # OR specifies to not use a tool
-            elif not request.tool_choice or request.tool_choice == "none":
+            elif not tool_choice or tool_choice == "none":
                 message = ChatMessage(role=role, reasoning=reasoning, content=content)
 
             # handle when there are tools and tool choice is auto
             elif (
                 request.tools
-                and (request.tool_choice == "auto" or request.tool_choice is None)
+                and (tool_choice == "auto" or tool_choice is None)
                 and self.enable_auto_tools
                 and self.tool_parser
             ):
@@ -1477,7 +1492,7 @@ class OpenAIServingChat(OpenAIServing):
             # "tool_calls" for "auto" or "required" tool calls,
             # and "stop" for named tool calls.
             is_finish_reason_tool_calls = output.finish_reason == "stop" and (
-                auto_tools_called or request.tool_choice == "required"
+                auto_tools_called or tool_choice == "required"
             )
 
             # Encode routed_experts for transport. JSON can't carry raw

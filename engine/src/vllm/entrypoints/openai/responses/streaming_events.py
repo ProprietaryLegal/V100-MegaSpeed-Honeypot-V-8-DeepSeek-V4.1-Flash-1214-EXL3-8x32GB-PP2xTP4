@@ -1123,7 +1123,9 @@ def split_delta(delta: DeltaMessage) -> list[DeltaMessage]:
 
     The Responses API emits typed SSE events (one type per event), so a
     compound DeltaMessage must be split before entering the state machine.
-    Order: reasoning -> content -> tool_calls (grouped by index).
+    Order: reasoning -> the rest of the open tool call -> content -> new tool_calls
+    (grouped by index). Text in the same delta follows the open call and ends it.
+    Only a new call has a name.
     """
     has_reasoning = delta.reasoning is not None
     has_content = delta.content is not None
@@ -1139,15 +1141,15 @@ def split_delta(delta: DeltaMessage) -> list[DeltaMessage]:
     deltas: list[DeltaMessage] = []
     if has_reasoning:
         deltas.append(DeltaMessage(reasoning=delta.reasoning))
+    groups: dict[int | None, list[DeltaToolCall]] = {}
+    for tc in delta.tool_calls:
+        groups.setdefault(tc.index, []).append(tc)
+    calls = [DeltaMessage(tool_calls=tcs) for tcs in groups.values()]
+    if calls and (first := calls[0].tool_calls[0].function) and not first.name:
+        deltas.append(calls.pop(0))
     if has_content:
         deltas.append(DeltaMessage(content=delta.content))
-    if has_tools:
-        groups: dict[int | None, list[DeltaToolCall]] = {}
-        for tc in delta.tool_calls:
-            groups.setdefault(tc.index, []).append(tc)
-        for tcs in groups.values():
-            deltas.append(DeltaMessage(tool_calls=tcs))
-    return deltas or [delta]
+    return (deltas + calls) or [delta]
 
 
 class SimpleStreamingEventProcessor:

@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-29: tool calls with slightly wrong tags
+
+- **Tool calls.** A call whose tags the model wrote slightly wrong came back as text or unfinished, and words behind it could be missing. Now the call arrives, and no word is lost. A call that was
+  cut off, only quoted in the text, or meant for a tool the request did not offer stays text and is not taken for a real one. Normal calls come as before. Left: a correct call behind a
+  broken one in the same block comes as text.
+- **A chat with only a system message** gets the header the model expects.
+
+To pick up the change: `git pull`, `scripts/stop.sh`, then `scripts/install.sh`. It puts the engine together again and builds the kernel libraries anew. The model files are the same.
+
 ## 2026-12-29: several chats writing code
 
 The several-chats table now has code beside law: three chats of 128,000 tokens write 597.8 tokens a second together. The head picture, the chart and the first sentence show the code figures.

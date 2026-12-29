@@ -1,10 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
 import copy
+import re
+from types import SimpleNamespace
 
 import pytest
 
+from vllm.entrypoints.openai.chat_completion.serving import _PrefixCacheBoundaries
 from vllm.renderers.registry import RENDERER_REGISTRY
+from vllm.third_party.deepseek_v41 import (
+    encoding,
+    encoding_1214,
+    encoding_1214_kept,
+    encoding_1214_lean,
+)
+from vllm.tokenizers import deepseek_v41
 from vllm.tokenizers.deepseek_v41 import get_deepseek_v41_tokenizer
 from vllm.tokenizers.registry import TokenizerRegistry
 
@@ -62,6 +72,116 @@ def test_chat_mid_system_and_wrapper_copy_match_v41_boundaries():
     assert cloned.apply_chat_template(messages, tokenize=False) == expected
     assert len(cloned) == len(tokenizer) == 17
     assert messages[-1] == {"role": "system", "content": "新指令"}
+
+
+EFFORT_50, EFFORT_75 = (
+    f"Reasoning Effort: {budget} (range 1-100, the higher the value, "
+    "the more thorough the reasoning)\n\n"
+    for budget in (50, 75)
+)
+POLICY = {"role": "system", "content": "policy"}
+HELLO = {"role": "assistant", "content": "hello"}
+QUESTION = {"role": "user", "content": "question"}
+TOOLS = [{"type": "function", "function": {"name": "f", "parameters": {}}}]
+
+
+# Expected texts: vllm-project/vllm#77450 (the first; DeepSeek's own API counts five
+# tokens for it) and the tests of its repair, vllm-project/vllm#77451.
+@pytest.mark.parametrize("encoder", [encoding, encoding_1214, encoding_1214_lean])
+@pytest.mark.parametrize(
+    "messages,mode,effort,expected",
+    [
+        (
+            [{"role": "system", "content": "你是谁"}],
+            "chat",
+            None,
+            f"{BOS}{SYSTEM}你是谁{ASSISTANT}</think>",
+        ),
+        (
+            [{"role": "system", "content": "You are helpful."}],
+            "thinking",
+            "low",
+            f"{BOS}{SYSTEM}{EFFORT_50}You are helpful.{ASSISTANT}<think>",
+        ),
+        (
+            [POLICY, HELLO],
+            "chat",
+            None,
+            f"{BOS}{SYSTEM}policy{ASSISTANT}</think>hello{EOS}",
+        ),
+        (
+            [POLICY, HELLO, QUESTION],
+            "thinking",
+            None,
+            (
+                f"{BOS}{SYSTEM}{EFFORT_75}policy{ASSISTANT}</think>hello{EOS}"
+                f"{USER}question{ASSISTANT}<think>"
+            ),
+        ),
+        # As before: the user's message opens the turn.
+        (
+            [POLICY, QUESTION],
+            "chat",
+            None,
+            f"{BOS}{SYSTEM}policy{USER}question{ASSISTANT}</think>",
+        ),
+    ],
+)
+def test_leading_system_message_opens_the_assistants_turn(
+    encoder, messages, mode, effort, expected
+):
+    prompt = encoder.encode_messages(
+        messages, thinking_mode=mode, reasoning_effort=effort
+    )
+    assert prompt == expected
+    if encoder is not encoding:
+        # Only what lies in a span becomes a control token.
+        control = re.findall(r"<｜[^｜]+｜>|</?think>", expected)
+        assert [prompt[start:end] for start, end in prompt.special_spans] == control
+
+
+@pytest.mark.parametrize(
+    "encoding_1214_on,lean,keep", [(0, 0, 0), (1, 0, 0), (1, 1, 0), (1, 1, 1)]
+)
+def test_system_message_alone_without_generation_prompt(
+    encoding_1214_on, lean, keep, monkeypatch
+):
+    """Expected text: vllm-project/vllm#77451. With it the end of a system prompt that
+    many chats share is found, as before."""
+    monkeypatch.setattr(deepseek_v41, "ENCODING_1214", bool(encoding_1214_on))
+    monkeypatch.setattr(deepseek_v41, "FRONT_LEAN", bool(lean))
+    monkeypatch.setattr(deepseek_v41, "KEPT_CHAT", bool(keep))
+    tokenizer = get_deepseek_v41_tokenizer(_Tokenizer())
+    alone = [{"role": "system", "content": "You are helpful."}]
+    expected = BOS + SYSTEM + "You are helpful."
+    options = {"tokenize": False, "add_generation_prompt": False}
+    prompt = tokenizer.apply_chat_template(alone, **options)
+    assert prompt == expected
+    if encoding_1214_on:
+        assert [prompt[a:b] for a, b in prompt.special_spans] == [BOS, SYSTEM]
+    # No other prompt has ever looked at this word, and none does now.
+    asked = tokenizer.apply_chat_template([QUESTION], **options)
+    assert asked == BOS + USER + "question" + ASSISTANT + "</think>"
+    with_tools = tokenizer.apply_chat_template(alone, tools=TOOLS, **options)
+    assert with_tools.endswith(SYSTEM + "You are helpful." + ASSISTANT + "</think>")
+
+
+def test_end_of_a_shared_system_prompt_is_found():
+    tokenizer = get_deepseek_v41_tokenizer(_Tokenizer())
+    request = SimpleNamespace(messages=[POLICY, QUESTION], tools=None)
+    prompt = tokenizer.apply_chat_template(request.messages)
+    boundaries = _PrefixCacheBoundaries()(tokenizer, request, prompt, None, {})
+    assert boundaries == [len((BOS + SYSTEM + "policy").encode())]
+
+
+def test_kept_chat_that_begins_with_the_assistant_has_the_header():
+    kept = encoding_1214_kept.KeptTexts()
+    for entries in ([HELLO], [HELLO, QUESTION], [HELLO, QUESTION, HELLO]):
+        prompt = kept.encode(entries, TOOLS, "chat", None, lambda entry: None)
+        whole = [{"role": "system", "tools": TOOLS}, *entries]
+        reference = encoding_1214.encode_messages(whole, thinking_mode="chat")
+        assert prompt == reference and prompt.special_spans == reference.special_spans
+        assert "<｜Assistant｜></think>hello<｜end▁of▁sentence｜>" in prompt
 
 
 @pytest.mark.parametrize(

@@ -1045,6 +1045,8 @@ class OpenAIServingResponses(OpenAIServing):
             parser = self.parser(
                 tokenizer, request.tools, chat_template_kwargs=chat_template_kwargs
             )
+            if parser.tool_parser is not None:
+                parser.tool_parser.finish_reason = final_output.finish_reason
             return parser.extract_response_outputs(
                 model_output=final_output.text,
                 model_output_token_ids=final_output.token_ids,
@@ -1419,6 +1421,7 @@ class OpenAIServingResponses(OpenAIServing):
                     delta_token_ids=delta_token_ids,
                     request=request,
                     prompt_token_ids=ctx.last_output.prompt_token_ids,
+                    finish_reason=output.finish_reason,
                 )
             else:
                 delta_message = DeltaMessage(content=output.text)

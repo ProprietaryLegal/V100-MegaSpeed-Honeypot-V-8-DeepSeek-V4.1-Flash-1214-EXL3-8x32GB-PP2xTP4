@@ -458,6 +458,7 @@ class OpenAIServing(BeamSearchOnlineMixin):
         enable_auto_tools: bool,
         tool_parser_cls: type[ToolParser] | None,
         content: str | None = None,
+        finish_reason: str | None = None,
     ) -> tuple[list[FunctionCall] | None, str | None]:
         # When the Mistral grammar factory injected structured outputs,
         # let the parser handle the output.
@@ -517,12 +518,12 @@ class OpenAIServing(BeamSearchOnlineMixin):
             use_mistral_tool_parser
             or (
                 enable_auto_tools
+                and request.tools
                 and (
                     request.tool_choice == "auto"
                     or request.tool_choice is None
                     or (
                         not tool_parser_cls.supports_required_and_named
-                        and request.tools
                         and (
                             request.tool_choice == "required"
                             or isinstance(
@@ -546,6 +547,7 @@ class OpenAIServing(BeamSearchOnlineMixin):
             except RuntimeError as e:
                 logger.exception("Error in tool parser creation.")
                 raise e
+            tool_parser.finish_reason = finish_reason
             tool_call_info = tool_parser.extract_tool_calls(
                 content if content is not None else "",
                 request=request,  # type: ignore

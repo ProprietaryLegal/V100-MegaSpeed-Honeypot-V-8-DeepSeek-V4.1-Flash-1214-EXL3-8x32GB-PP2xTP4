@@ -5,7 +5,8 @@
 # Upstream: deepseek-ai/DeepSeek-V4.1-Flash-1214 @ 8108c1f4, encoding/encoding.py, as shipped in
 # LibertAIDAI/DeepSeek-V4.1-Flash-1214-NVFP4 @ cfb4d6fa.
 # Upstream SHA256: bd194ea0bb5f65f0ceb16d9c7264edcc78e7abfee39b3722d943813626c5487f
-# Vendored byte for byte below this header (VLLM_V41_ENCODING_1214; tokenizers/deepseek_v41.py).
+# Vendored byte for byte below this header (VLLM_V41_ENCODING_1214; tokenizers/deepseek_v41.py) but for one condition in
+# render_message: a leading system message gets the assistant header if no user message follows (vllm-project/vllm#77451).
 
 """
 DeepSeek-V4.1 Text and Vision Encoding
@@ -873,9 +874,13 @@ def render_message(
             prompt += _special(thinking_end_token if thinking_mode != "thinking" else thinking_start_token)
             prompt += _special(task_sp_token)
 
-    elif role == "user" or (role == "system" and index > 0):
+    elif role == "user" or (
+        role == "system"
+        and (index > 0 or index + 1 == len(messages) or messages[index + 1].get("role") == "assistant")
+    ):
         # Normal generation: append Assistant + thinking token
-        # (mid-conversation system messages also trigger the assistant header)
+        # (mid-conversation system messages also trigger the assistant header, and so does a leading one
+        # that is the last message or stands before an assistant message)
         prompt += _special(ASSISTANT_SP_TOKEN)
         if not drop_thinking and thinking_mode == "thinking":
             prompt += _special(thinking_start_token)

@@ -4,6 +4,8 @@
 # SPDX-FileCopyrightText: Copyright DeepSeek
 # Upstream: deepseek-ai/DeepSeek-V4.1-Flash-1017, encoding/encoding.py
 # Upstream SHA256: 13231c592e958fb39e2af6001dae69d90e7a36b265702b9b390236fb387599e2
+# Changed here: a leading system message gets the assistant header if no user message
+# follows (vllm-project/vllm#77451).
 
 """
 DeepSeek-V4.1 Text and Vision Encoding
@@ -799,9 +801,18 @@ def render_message(
             )
             prompt += task_sp_token
 
-    elif role == "user" or (role == "system" and index > 0):
+    elif role == "user" or (
+        role == "system"
+        and (
+            index > 0
+            or index + 1 == len(messages)
+            or messages[index + 1].get("role") == "assistant"
+        )
+    ):
         # Normal generation: append Assistant + thinking token
-        # (mid-conversation system messages also trigger the assistant header)
+        # (mid-conversation system messages also trigger the assistant header, and so
+        # does a leading one that is the last message or stands before an assistant
+        # message)
         prompt += ASSISTANT_SP_TOKEN
         if not drop_thinking and thinking_mode == "thinking":
             prompt += thinking_start_token

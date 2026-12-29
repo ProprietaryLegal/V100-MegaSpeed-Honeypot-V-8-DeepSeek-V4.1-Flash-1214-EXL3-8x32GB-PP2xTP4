@@ -42,6 +42,7 @@ from vllm.entrypoints.openai.chat_completion.protocol import (
 )
 from vllm.entrypoints.openai.chat_completion.serving import OpenAIServingChat
 from vllm.entrypoints.openai.engine.protocol import (
+    DeltaToolCall,
     ErrorResponse,
     JsonSchemaResponseFormat,
     ResponseFormat,
@@ -737,6 +738,26 @@ class AnthropicServingMessages(OpenAIServingChat):
                 state.start(block)
                 return event
 
+            def input_json(tool_call: DeltaToolCall) -> list[str]:
+                """The arguments in this piece, if its call is the open block."""
+                if (
+                    tool_call.function is None
+                    or not tool_call.function.arguments
+                    or state.tool_use_id is None
+                    or state.tool_use_id != tool_index_to_id.get(tool_call.index)
+                ):
+                    return []
+                chunk = AnthropicStreamEvent(
+                    index=state.block_index,
+                    type="content_block_delta",
+                    delta=AnthropicDelta(
+                        type="input_json_delta",
+                        partial_json=tool_call.function.arguments,
+                    ),
+                )
+                data = chunk.model_dump_json(exclude_unset=True)
+                return [wrap_data_with_event(data, "content_block_delta")]
+
             async for item in generator:
                 if item.startswith("data:"):
                     data_str = item[5:].strip().rstrip("\n")
@@ -798,6 +819,13 @@ class AnthropicServingMessages(OpenAIServingChat):
                             finish_reason = origin_chunk.choices[0].finish_reason
                             # continue
 
+                        # What still belongs to the open call comes first: words in
+                        # the same chunk follow the call and end its block.
+                        tool_calls = origin_chunk.choices[0].delta.tool_calls
+                        while tool_calls and tool_calls[0].id is None:
+                            for event in input_json(tool_calls.pop(0)):
+                                yield event
+
                         # thinking / text content
                         reasoning_delta = origin_chunk.choices[0].delta.reasoning
                         if reasoning_delta is not None:
@@ -855,8 +883,8 @@ class AnthropicServingMessages(OpenAIServingChat):
                                 yield wrap_data_with_event(data, "content_block_delta")
 
                         # tool calls - process all tool calls in the delta
-                        if len(origin_chunk.choices[0].delta.tool_calls) > 0:
-                            for tool_call in origin_chunk.choices[0].delta.tool_calls:
+                        if len(tool_calls) > 0:
+                            for tool_call in tool_calls:
                                 if tool_call.id is not None:
                                     # Update mapping for incremental updates
                                     tool_index_to_id[tool_call.index] = tool_call.id
@@ -882,53 +910,9 @@ class AnthropicServingMessages(OpenAIServingChat):
                                             )
                                         )
                                         yield start_event
-                                    # Handle initial arguments if present
-                                    if (
-                                        tool_call.function
-                                        and tool_call.function.arguments
-                                        and state.tool_use_id == tool_call.id
-                                    ):
-                                        chunk = AnthropicStreamEvent(
-                                            index=(
-                                                state.block_index
-                                                if state.block_index is not None
-                                                else state.content_block_index
-                                            ),
-                                            type="content_block_delta",
-                                            delta=AnthropicDelta(
-                                                type="input_json_delta",
-                                                partial_json=tool_call.function.arguments,
-                                            ),
-                                        )
-                                        data = chunk.model_dump_json(exclude_unset=True)
-                                        yield wrap_data_with_event(
-                                            data, "content_block_delta"
-                                        )
-                                else:
-                                    # Incremental update - use index to find tool_use_id
-                                    tool_use_id = tool_index_to_id.get(tool_call.index)
-                                    if (
-                                        tool_use_id is not None
-                                        and tool_call.function
-                                        and tool_call.function.arguments
-                                        and state.tool_use_id == tool_use_id
-                                    ):
-                                        chunk = AnthropicStreamEvent(
-                                            index=(
-                                                state.block_index
-                                                if state.block_index is not None
-                                                else state.content_block_index
-                                            ),
-                                            type="content_block_delta",
-                                            delta=AnthropicDelta(
-                                                type="input_json_delta",
-                                                partial_json=tool_call.function.arguments,
-                                            ),
-                                        )
-                                        data = chunk.model_dump_json(exclude_unset=True)
-                                        yield wrap_data_with_event(
-                                            data, "content_block_delta"
-                                        )
+                                # Initial arguments or an incremental update
+                                for event in input_json(tool_call):
+                                    yield event
                             continue
                 else:
                     error_response = AnthropicStreamEvent(
