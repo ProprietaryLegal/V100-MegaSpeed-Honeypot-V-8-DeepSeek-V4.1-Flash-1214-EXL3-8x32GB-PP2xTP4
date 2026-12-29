@@ -69,6 +69,28 @@ class LostFile(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("a file in official/ is missing or cut short", said)
 
+    def test_ssd_engram_checks_target_permissions_before_launch(self) -> None:
+        self.assertEqual(self.script("model.sh")[0], 0)
+        table = self.model / "engram.bin"
+        target = self.at / "table"
+        target.write_bytes(b"rows")
+        table.symlink_to(target)
+        target.chmod(0o644)
+        why = "VLLM_V41_ENGRAM_SSD=1 needs a read-only regular file"
+        self.assertNotIn(why, self.script("start.sh")[1])  # default settings
+        with (self.at / "config/engine.env").open("a") as env:
+            env.write("\nVLLM_V41_ENGRAM_SSD=1\n")
+        for mode in (0o644, 0o464, 0o446):
+            target.chmod(mode)
+            code, said = self.script("start.sh")
+            self.assertEqual(code, 1)
+            self.assertIn(f"{why}: {table}", said)
+            self.assertEqual(target.stat().st_mode & 0o777, mode)
+        self.assertIn(why, self.script("check.sh")[1])
+        target.chmod(0o444)
+        self.assertNotIn(why, self.script("start.sh")[1])
+        self.assertNotIn(why, self.script("check.sh")[1])
+
     def test_a_whole_model_is_not_touched(self) -> None:
         self.script("model.sh")
         code, said = self.script("model.sh")

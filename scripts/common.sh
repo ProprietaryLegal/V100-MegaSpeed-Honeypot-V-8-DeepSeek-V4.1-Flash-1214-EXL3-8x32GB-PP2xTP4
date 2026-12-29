@@ -42,6 +42,14 @@ server() {  # the process number of the server that start.sh started, if it is s
 }
 model_is() { cat "$ROOT/config/converted.sha256" "$ROOT/config/experts.sha256" "$ROOT/config/official-experts.json" | sha256sum | cut -d' ' -f1; }  # which model this version serves
 model_done() { [ "$(cat "$MODEL_DIR/complete" 2> /dev/null)" = "$(model_is)" ]; }
+engram_permissions() {  # check.sh also runs before the download. Never chmod the user's file.
+  local file=$MODEL_DIR/engram.bin mode
+  [ -e "$file" ] && grep -qx 'VLLM_V41_ENGRAM_SSD=1' "$ROOT/config/engine.env" || return 0
+  # Same test as the reader: the mode of the target, not whether this user can write it.
+  [ -f "$file" ] && mode=$(stat -Lc %a "$file") && (( (8#$mode & 0222) == 0 )) && return 0
+  echo "VLLM_V41_ENGRAM_SSD=1 needs a read-only regular file: $file. Stop the server and finish the download or conversion before chmod a-w, or remove the switch from config/engine.env"
+  return 1
+}
 official() {  # the experts in the model's own format, the last part of the model; needs MODEL_DIR/.lock
   say "the experts in the model's own format"
   python3.12 -I "$ROOT/convert/official.py" "$ROOT/config/official-experts.json" "$MODEL_DIR" || die "not every expert is there yet, see above; start again"

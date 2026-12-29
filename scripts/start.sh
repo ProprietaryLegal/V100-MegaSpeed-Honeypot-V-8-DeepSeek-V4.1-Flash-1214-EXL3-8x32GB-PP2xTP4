@@ -7,6 +7,7 @@ run=$BUILD_DIR/run pidfile=$BUILD_DIR/run/server.pid log=$BUILD_DIR/run/server.l
 [ -e "$VENV/.engine" ] && [ -e "$BUILD_DIR/kernels/source" ] || die "the engine is not built; run scripts/build.sh first"
 model_done || die "the model of this version is not complete in $MODEL_DIR; run scripts/model.sh first"
 lacks=$(lacking); [ -z "$lacks" ] || die "the model in $MODEL_DIR is not complete: $lacks is missing or cut short. Run scripts/model.sh, it fetches only what is missing"
+why=$(engram_permissions) || die "$why"
 [[ $PORT =~ ^[0-9]+$ ]] || die "config/settings.env: PORT must be a number, it is $PORT"
 text=$(cat "$ROOT/config/serve.yaml.in")
 for name in MODEL_DIR SITE SERVED_MODEL_NAME HOST PORT; do text=${text//"@$name@"/"${!name}"}; done

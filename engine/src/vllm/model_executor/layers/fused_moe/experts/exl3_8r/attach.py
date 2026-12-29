@@ -82,9 +82,10 @@ class Uploader:
             finally:
                 self._ring = None
                 self.room = None
-        if streamed:
+        if envs.VLLM_V41_EXL3_SSD:
             logger.info(
-                "VLLM_V41_EXL3_SSD TP=%d: streamed %d split banks", self.rank, streamed
+                "VLLM_V41_EXL3_SSD TP=%d: streamed split banks for %d of %d layers",
+                self.rank, streamed, len(layers),
             )
         return made
 

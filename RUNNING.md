@@ -68,21 +68,28 @@ The server listens on `127.0.0.1:8000` and has no password. If you open it to a 
 
 These two switches are independent and off by default. Rebuild the engine and libraries with `scripts/build.sh` after
 updating the sources. Put the switches in `config/engine.env`, **not** in the calling shell (`scripts/engine_env.sh`
-clears inherited `VLLM_*` variables). Run `scripts/check.sh --quick` and restart the server after changing the file.
+clears inherited `VLLM_*` variables). On a fresh install leave them off through `scripts/install.sh`, which starts
+its own server. Stop it with `scripts/stop.sh` before changing the settings or the file permissions below. Run
+`scripts/check.sh --quick`, then `scripts/start.sh` and `scripts/smoke.sh`.
 
 - `VLLM_V41_ENGRAM_SSD=1` needs `VLLM_V41_ENGRAM_QUICK=1`. Use an immutable `engram.bin`: stop the server, finish
   downloading or converting it, then remove the file's write bits (`chmod a-w /path/to/model/engram.bin`). Do not
-  replace or edit it while serving. Writable files are rejected, not silently cached. For six-token rounds the reader
+  replace or edit it while serving. `check.sh` and `start.sh` check the mode, not just whether the current user can
+  write the file. `MODEL_ON_SSD=1` only overrides the drive-type check. For six-token rounds the reader
   remembers up to 131,072 rows per table (under 39 MiB total for the two banks) and overlaps misses. A complete
   mapping still wins; the separate chunk reader and other request sizes are unchanged. This is for machines that
-  cannot keep the whole table in memory. It does not guarantee fewer physical reads.
+  cannot keep the whole table in memory. It does not guarantee fewer physical reads. To compare the two unmapped
+  readers, change the existing `VLLM_V41_ENGRAM_MAPPED=1` to `0` **in both runs**. Otherwise check the log: a
+  successful mapping takes precedence even when the SSD switch is on.
 - `VLLM_V41_EXL3_SSD=1` needs split banks (`VLLM_V41_EXL3_SPLIT=yp` in this build). The workers stream the packed
   words to the cards while verifying the files, instead of first reading the whole file for its digest. The separate
-  six-reader warm-up in `scripts/start.sh` stands down. The native experts and inference kernels do not change.
-  Each rank reuses four 16 MiB pinned buffers and hints up to 176 MiB ahead in the file. The regular loader handles
-  layers that still need experts removed. Streaming may not help when the files are already cached.
+  six-reader warm-up stands down for the entire start. The workers automatically use the ordinary loader for layers
+  that still need experts removed. Look for `VLLM_V41_EXL3_SSD TP=` in `server.log` for the number of layers streamed
+  per rank, including zero. Each streaming rank reuses four 16 MiB pinned buffers and hints up to 176 MiB ahead in
+  the file. The native experts and inference kernels do not change. Streaming may not help with warm files.
 
-To revert, remove the corresponding line and restart. No checkpoint conversion is needed. For a comparison, keep
+To revert, remove the added line, restore the previous mapping setting if changed, and restart. No checkpoint
+conversion is needed. The scripts never change the permissions of `engram.bin` for you. For a comparison, keep
 clocks, power limits and the model fixed. Report time to `/health` and drive bytes separately from decode latency,
 and distinguish new inputs from repeats. The published speed tables do not measure these switches.
 

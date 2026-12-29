@@ -43,6 +43,7 @@ done
 
 # A prompt asks for thousands of single rows of the Engram tables at once. A hard drive gives a few hundred a second, and the cards wait only seconds for each other.
 # Linux takes the virtio disk of a virtual machine for a hard drive too, and some SSDs behind a RAID controller: MODEL_ON_SSD=1 goes on.
+if ! why=$(engram_permissions); then no "$why"; fi
 at=$MODEL_DIR/engram.bin; while ! [ -e "$at" ]; do at=$(dirname "$at"); done
 if [ -z "${MODEL_ON_SSD:-}" ] && [ "$(lsblk -ndo ROTA "$(df --output=source "$at" | tail -1)" 2> /dev/null | tr -d ' ')" = 1 ]; then
   no "an SSD, best an NVMe, for the model: Linux takes the drive of $at for a hard drive. The server reads single rows of the Engram tables from it while it answers; from a hard drive our four-card build answered short questions and ended at the first long prompt. Name another folder as MODEL_DIR in config/settings.env. If it is an SSD all the same (in a virtual machine or behind a RAID controller Linux cannot always tell): MODEL_ON_SSD=1 scripts/install.sh"
