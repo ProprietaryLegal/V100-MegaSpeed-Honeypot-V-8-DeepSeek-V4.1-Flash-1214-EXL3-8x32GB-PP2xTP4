@@ -43,7 +43,9 @@ work had pushed them out of memory. A start with all files still in memory was n
 - **64 GiB of memory.** Our machine has 1 TB, and what the server does not use holds the Engram file in the page cache; less was
   not tried.
 - **Drive space**: 30 GB for the build, 352 GB for the model. `--convert` needs another 123 GB until the original
-  weights are deleted. The model belongs on NVMe: the server reads its Engram table from there while it answers.
+  weights are deleted. The model belongs on NVMe: the server reads its Engram table from there while it answers. From a hard drive our four-card build
+  answered short questions and ended at the first long prompt. `scripts/check.sh` asks Linux what the drive is. In a virtual machine and behind some RAID
+  controllers an SSD can pass for a hard drive: `MODEL_ON_SSD=1 scripts/install.sh` goes on.
 
 While the server loads, `scripts/start.sh` reads the files in `parts/` (85 GB) into memory, six at a time, if 1.3 times their size is
 available; it says so in one line, and with less it leaves the reading to the server.
