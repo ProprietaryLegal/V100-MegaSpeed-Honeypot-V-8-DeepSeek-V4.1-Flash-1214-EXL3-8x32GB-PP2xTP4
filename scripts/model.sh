@@ -4,7 +4,7 @@
 # What convert.sh has made already is checked and kept. Start it again after a break.
 source "$(dirname "$0")/common.sh"
 need_commands python3.12 curl sha256sum stat xargs flock
-if ! model_done; then
+if ! model_done || [ -n "$(lacking)" ]; then
   fetch_list "$ROOT/config/model.txt" "$MODEL_DIR" "the model" "$(python3.12 -I "$ROOT/convert/official.py" --bytes "$ROOT/config/official-experts.json" "$MODEL_DIR")"
   official
 fi

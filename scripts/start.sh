@@ -2,10 +2,11 @@
 # start.sh: start the server in the background and wait until it answers. Stop it with scripts/stop.sh.
 source "$(dirname "$0")/common.sh"
 [ $# = 0 ] || die "it takes no words; settings are in config/settings.env"
-need_commands curl ss setsid nvidia-smi
+need_commands python3.12 curl ss setsid nvidia-smi
 run=$BUILD_DIR/run pidfile=$BUILD_DIR/run/server.pid log=$BUILD_DIR/run/server.log
 [ -e "$VENV/.engine" ] && [ -e "$BUILD_DIR/kernels/source" ] || die "the engine is not built; run scripts/build.sh first"
 model_done || die "the model of this version is not complete in $MODEL_DIR; run scripts/model.sh first"
+lacks=$(lacking); [ -z "$lacks" ] || die "the model in $MODEL_DIR is not complete: $lacks is missing or cut short. Run scripts/model.sh, it fetches only what is missing"
 [[ $PORT =~ ^[0-9]+$ ]] || die "config/settings.env: PORT must be a number, it is $PORT"
 text=$(cat "$ROOT/config/serve.yaml.in")
 for name in MODEL_DIR SITE SERVED_MODEL_NAME HOST PORT; do text=${text//"@$name@"/"${!name}"}; done

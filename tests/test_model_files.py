@@ -1,0 +1,81 @@
+"""A file of the model is gone after scripts/model.sh had finished: start.sh names it, model.sh fetches it again and only it. The scripts run as
+they are, in a folder of their own with short lists. Only curl is ours: it hands out the file that the address names."""
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+FILES = {"dense.gguf": b"d" * 70, "experts/L14-tp1.safetensors": b"e" * 90}
+OFFICIAL_BYTES = 384 * 4_700_160  # one card's file of the experts in the model's own format; here with nothing but holes
+
+
+class LostFile(unittest.TestCase):
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.at = at = Path(folder.name).resolve()
+        for name in ("scripts", "config", "convert"):
+            shutil.copytree(ROOT / name, at / name)
+        for name, data in FILES.items():
+            (at / "page" / name).parent.mkdir(parents=True, exist_ok=True)
+            (at / "page" / name).write_bytes(data)
+        rows = [f"a/page revision {name} {name} {len(data)} {hashlib.sha256(data).hexdigest()}" for name, data in FILES.items()]
+        (at / "config/model.txt").write_text("# a list\n" + "\n".join(rows) + "\n")
+        (at / "config/settings.env").write_bytes((ROOT / "config/settings.env.example").read_bytes())
+        self.model = at / "models/converted"
+        sums = [f"{card}" * 64 for card in range(4)]
+        (at / "config/official-experts.json").write_text(json.dumps({"revision": "r", "layers": {"14": {"ids": [3], "sha256": sums}}}))
+        (self.model / "official").mkdir(parents=True)
+        for card, digest in enumerate(sums):
+            with (self.model / f"official/L14-r{card}-hot.bin").open("wb") as f:
+                f.truncate(OFFICIAL_BYTES)
+            (self.model / f"official/L14-r{card}-hot.bin.ok").write_text(digest + "\n")
+        for built in ("build/venv/.engine", "build/kernels/source"):
+            (at / built).parent.mkdir(parents=True)
+            (at / built).touch()
+        (at / "bin").mkdir()
+        for name, text in {"curl": f'while [ $# -gt 1 ]; do [ "$1" != -o ] || out=$2; shift; done\ncp "{at}/page/${{1#*/resolve/revision/}}" "$out"\n',
+                           "python3.12": f'exec "{sys.executable}" "$@"\n', "nvidia-smi": "exit 1\n"}.items():
+            (at / "bin" / name).write_text("#!/bin/bash\n" + text)
+            (at / "bin" / name).chmod(0o755)
+
+    def script(self, name: str) -> tuple[int, str]:
+        env = {**os.environ, "PATH": f"{self.at / 'bin'}:{os.environ['PATH']}"}
+        done = subprocess.run(["bash", self.at / "scripts" / name], capture_output=True, text=True, env=env)
+        return done.returncode, done.stdout + done.stderr
+
+    def test_a_lost_file_is_named_and_fetched_again(self) -> None:
+        code, said = self.script("model.sh")
+        self.assertEqual((code, said.count("download ")), (0, 2), said)
+        lost = self.model / "experts/L14-tp1.safetensors"
+        lost.unlink()
+        code, said = self.script("start.sh")
+        self.assertEqual(code, 1)
+        self.assertIn("experts/L14-tp1.safetensors is missing or cut short", said)
+        code, said = self.script("model.sh")
+        self.assertEqual((code, said.count("download ")), (0, 1), said)
+        self.assertEqual(lost.read_bytes(), FILES["experts/L14-tp1.safetensors"])
+
+    def test_a_lost_file_of_the_other_format_is_named(self) -> None:
+        self.script("model.sh")
+        (self.model / "official/L14-r2-hot.bin").unlink()
+        code, said = self.script("start.sh")
+        self.assertEqual(code, 1)
+        self.assertIn("a file in official/ is missing or cut short", said)
+
+    def test_a_whole_model_is_not_touched(self) -> None:
+        self.script("model.sh")
+        code, said = self.script("model.sh")
+        self.assertEqual(code, 0, said)
+        self.assertNotIn("download ", said)
+        self.assertNotIn("is missing or cut short", self.script("start.sh")[1])
+
+
+if __name__ == "__main__":
+    unittest.main()

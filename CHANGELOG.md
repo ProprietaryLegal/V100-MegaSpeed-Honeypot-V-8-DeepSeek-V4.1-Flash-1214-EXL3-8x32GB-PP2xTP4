@@ -6,6 +6,9 @@
   cut off, only quoted in the text, or meant for a tool the request did not offer stays text and is not taken for a real one. Normal calls come as before. Left: a correct call behind a
   broken one in the same block comes as text.
 - **A chat with only a system message** gets the header the model expects.
+- **A model that lost a file.** `scripts/start.sh` names the file and `scripts/model.sh` fetches it again. Before, `model.sh` still called the model ready.
+- **A download that was broken off.** A downloaded file gets its name only when its checksum was right. `scripts/install.sh --convert` afterwards makes the Engram tables also when only
+  their small list had come; before, it took them for finished.
 
 To pick up the change: `git pull`, `scripts/stop.sh`, then `scripts/install.sh`. It puts the engine together again and builds the kernel libraries anew. The model files are the same.
 
