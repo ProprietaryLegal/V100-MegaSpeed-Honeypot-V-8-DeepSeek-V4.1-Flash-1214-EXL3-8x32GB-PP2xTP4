@@ -187,6 +187,13 @@ def what_was_asked(memory: memoryview, maximum: int) -> list[str]:
     return lines
 
 
+@dataclass
+class _Pending:
+    sequence: int
+    since: float
+    reported: tuple[int, ...] | None = None
+
+
 class ReaderWatch:
     """Says once why a reader refused and what the four cards had asked for. The cards trap on the reader's failure word and take their
     process along, so this is a thread of the process that has the reader: it looks at that word four times a second. ``close`` before
@@ -196,6 +203,7 @@ class ReaderWatch:
         self._name, self._reader, self._memory, self._maximum = name, reader, memory, maximum
         self._end = threading.Event()
         self._said = False
+        self._pending: dict[int, _Pending] = {}
         self._told: Callable[[str, list[str]], None] | None = None
         self._patient: PatientReader | None = None
         self._maps: MappingReader | None = None
@@ -242,8 +250,45 @@ class ReaderWatch:
             told, self._told = self._told, None
             told(self._name, what_was_asked(memoryview(self._patient.differed(words)[1]), self._maximum))
 
+    def _waiting(self) -> None:
+        """Sample the reader's existing protocol off the forward path. A tag alone
+        is insufficient until that rank has also released the preceding rows."""
+        now = time.monotonic()
+        stride = 8 + self._maximum
+        for table in range(TABLES):
+            head = table * (HEAD + CARDS * stride)
+            served, failed = _words(self._memory, head, 2)
+            if failed:
+                continue
+            pending = self._pending.get(table)
+            if pending is not None and served >= pending.sequence:
+                if pending.reported is not None:
+                    logger.info(
+                        "Engram %s table %d request %d answered after about %.1f s",
+                        self._name, table, pending.sequence, now - pending.since,
+                    )
+                del self._pending[table]
+                pending = None
+            ranks = [_words(self._memory, head + HEAD + rank * stride, 2) for rank in range(CARDS)]
+            if pending is None:
+                if any(tag > served for tag, _ in ranks):
+                    self._pending[table] = _Pending(served + 1, now)
+                continue
+            elapsed = now - pending.since
+            if elapsed < 2:
+                continue
+            missing = tuple(i for i, pair in enumerate(ranks) if pair != (pending.sequence, served))
+            if missing != pending.reported:
+                pending.reported = missing
+                logger.warning(
+                    "Engram %s table %d request %d pending for %.1f s. %s",
+                    self._name, table, pending.sequence, elapsed,
+                    f"Waiting for TP ranks {missing}" if missing else "All ranks ready, waiting for the reader",
+                )
+
     def _run(self) -> None:
         while not self._end.wait(LOOK_S):
+            self._waiting()
             self._hear_mapping()
             self._listen()
             if self._look():
