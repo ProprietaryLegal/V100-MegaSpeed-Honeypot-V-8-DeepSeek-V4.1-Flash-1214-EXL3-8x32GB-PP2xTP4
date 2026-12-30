@@ -62,6 +62,18 @@ class LostFile(unittest.TestCase):
         self.assertEqual((code, said.count("download ")), (0, 1), said)
         self.assertEqual(lost.read_bytes(), FILES["experts/L14-tp1.safetensors"])
 
+    def test_what_a_link_leads_to_stays_as_it_is(self) -> None:
+        """Another build's file behind a link in this model's folder: it may be serving from it."""
+        theirs = self.at / "another build"
+        theirs.mkdir()
+        (theirs / "L14-tp1.safetensors").write_bytes(b"x" * 80)
+        (self.model / "experts").symlink_to(theirs)
+        for _ in range(2):
+            code, said = self.script("model.sh")
+            self.assertEqual(code, 1, said)
+            self.assertIn(f"a link leads to {theirs}/L14-tp1.safetensors", said)
+            self.assertEqual({file.name: file.read_bytes() for file in theirs.iterdir()}, {"L14-tp1.safetensors": b"x" * 80})
+
     def test_a_lost_file_of_the_other_format_is_named(self) -> None:
         self.script("model.sh")
         (self.model / "official/L14-r2-hot.bin").unlink()

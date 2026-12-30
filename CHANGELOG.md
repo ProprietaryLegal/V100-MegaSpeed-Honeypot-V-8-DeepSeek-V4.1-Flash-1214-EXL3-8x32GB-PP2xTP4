@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-29: a model folder with links
+
+`scripts/model.sh` put a file that was not the published one aside as `.bad`, also when a link in the model folder led to it. Another build that was using the file no longer found it.
+Now such a file stays as it is, and the script says where the link leads.
+
 ## 2026-12-29: two optional readers for machines with little memory
 
 By [SwampMechanism](https://github.com/SwampMechanism) ([#2](https://github.com/ProprietaryLegal/V100-MegaSpeed-Honeypot-V-8-DeepSeek-V4.1-Flash-1214-EXL3-8x32GB-PP2xTP4/pull/2)). Both are off by default; without them nothing changes.
