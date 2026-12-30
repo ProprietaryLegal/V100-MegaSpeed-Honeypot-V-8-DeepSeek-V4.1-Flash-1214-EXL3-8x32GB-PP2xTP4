@@ -15,6 +15,7 @@
 //
 // One block a row. It waits for the four cards' `send` only, and not for ever.
 #include <cuda_runtime.h>
+#include "../v41_wait.h"
 
 #include <cstdint>
 
@@ -31,7 +32,7 @@ constexpr unsigned Full = 0xffffffffu;
 #ifdef SAYS  // a test build: a wait ends soon and says so in place of stopping the program
 constexpr uint64_t Patience = 200000000ull;
 #else
-constexpr uint64_t Patience = 60000000000ull;
+const uint64_t Patience = v41_wait::nanoseconds();
 #endif
 
 struct Mail {                      // for each card that sends, and each row
@@ -85,7 +86,7 @@ __device__ __forceinline__ int threads_below(int v, int* warps) {
   return own - v + all;
 }
 
-__global__ void __launch_bounds__(Threads) best6_kernel(const __grid_constant__ Args a) {
+__global__ void __launch_bounds__(Threads) best6_kernel(const __grid_constant__ Args a, uint64_t wait_ns) {
   extern __shared__ __align__(16) uint8_t shared[];
   Few& s = *reinterpret_cast<Few*>(shared);
   const int row = blockIdx.x, t = threadIdx.x, card = t & (Cards - 1), first = t / Cards;
@@ -122,7 +123,7 @@ __global__ void __launch_bounds__(Threads) best6_kernel(const __grid_constant__ 
     for (int j = 0; j < Each; ++j) there &= first + j * Apart >= sent || (e[j].x && e[j].y);
     if (there) break;
     const uint64_t time = now();
-    if (!until) until = time + Patience;
+    if (!until) until = time + wait_ns;
     if (time > until) {
 #ifdef SAYS
       out[t % Top] = -7;
@@ -224,6 +225,6 @@ extern "C" int best6(void* mail, void* const* at, int places, int ratio, cudaStr
   const int bytes = shared_bytes(places);
   // Above 48 KB a card refuses the launch, inside a graph too, unless the kernel has asked for it on that device.
   if (const auto rc = cudaFuncSetAttribute(best6_kernel, cudaFuncAttributeMaxDynamicSharedMemorySize, bytes)) return rc;
-  best6_kernel<<<Rows, Threads, bytes, stream>>>(a);
+  best6_kernel<<<Rows, Threads, bytes, stream>>>(a, Patience);
   return cudaGetLastError();
 }

@@ -17,6 +17,7 @@
 // changes, so nobody waits for anybody.
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
+#include "../v41_wait.h"
 #include <cstdint>
 #include "q5_K.h"
 
@@ -28,7 +29,6 @@ constexpr int Each = 4;                                    // of them in one blo
 constexpr int RowBytes = 144, RowsEach = 8;  // an Engram row; how many one block takes
 constexpr int Quarter = 5 * H / Cards / 8;                 // a card's part of a projected row, in 16 bytes
 constexpr int Packs = Rows * Quarter;
-constexpr uint64_t WaitNs = 60'000'000'000;
 constexpr unsigned Empty = 0x7f7f7f7fu;
 
 // What the CPU emulation gives in its own way (tests/v41_cut/open6_cpu.h).
@@ -205,26 +205,26 @@ __device__ __forceinline__ float e2m1(unsigned code) {
 // The reader answers a request in tens of microseconds. If its process is gone nobody raises the failure
 // word, so the wait has an end of its own.
 template <bool Acquire>
-__device__ __forceinline__ void answered(const int64_t* channel, int64_t sequence) {
+__device__ __forceinline__ void answered(const int64_t* channel, int64_t sequence, uint64_t wait_ns) {
   const uint64_t begin = now();
   while ((Acquire ? acquire(channel) : peek(channel)) != sequence)
-    if (peek(channel + 1) || now() - begin >= WaitNs) trap();
+    if (peek(channel + 1) || now() - begin >= wait_ns) trap();
   if (!Acquire) acquire(channel);
   if (peek(channel + 1)) trap();
 }
 // One block stands until the rows are there, in front of a take on a stream beside the round's own. A layer runs several times
 // slower beside the eighteen blocks of a take that wait, and 0.6 % beside this one (V100). It has a compute unit to
 // itself, so 256 threads: with one, blocks of the layer's launches come to the same unit, and there they are slower (1.9 %; 1.4 % with acquires).
-__global__ void __launch_bounds__(Threads) open6_door_kernel(const int64_t* channel, const int64_t* counter) {
-  if (threadIdx.x == 0) answered<false>(channel, *counter);
+__global__ void __launch_bounds__(Threads) open6_door_kernel(const int64_t* channel, const int64_t* counter, uint64_t wait_ns) {
+  if (threadIdx.x == 0) answered<false>(channel, *counter, wait_ns);
   __syncthreads();
 }
 
-__global__ void open6_take_kernel(const __grid_constant__ Open6Take a) {
+__global__ void open6_take_kernel(const __grid_constant__ Open6Take a, uint64_t wait_ns) {
   __shared__ uint4 tile[RowsEach * RowBytes / 16];
   const int tid = threadIdx.x;
   const int64_t sequence = *a.counter;
-  if (tid == 0) answered<true>(a.channel, sequence);
+  if (tid == 0) answered<true>(a.channel, sequence, wait_ns);
   __syncthreads();
   if (tid < RowsEach * RowBytes / 16) {
     tile[tid] = get(a.rows + blockIdx.x * (RowsEach * RowBytes / 16) + tid);
@@ -258,7 +258,7 @@ __global__ void open6_take_kernel(const __grid_constant__ Open6Take a) {
 __device__ __forceinline__ unsigned escape(unsigned word) {  // one NaN is kept for "nothing yet"; numbers and zeros are exact
   return word ^ (__vcmpeq2(word, Empty) & 0x017f017fu);
 }
-__global__ void open6_gather_kernel(const __grid_constant__ Open6Gather a) {
+__global__ void open6_gather_kernel(const __grid_constant__ Open6Gather a, uint64_t wait_ns) {
   const int tid = threadIdx.x, index = blockIdx.x * Threads + tid;
   const unsigned epoch = a.box[a.rank]->epoch[blockIdx.x];
   if (index < a.tokens * Quarter) {
@@ -276,7 +276,7 @@ __global__ void open6_gather_kernel(const __grid_constant__ Open6Gather a) {
       uint4* slot = &a.box[a.rank]->data[epoch][r][index];
       uint4 w = get(slot);
       while (__vcmpeq2(w.x, Empty) | __vcmpeq2(w.y, Empty) | __vcmpeq2(w.z, Empty) | __vcmpeq2(w.w, Empty)) {
-        if (now() - begin >= WaitNs) trap();
+        if (now() - begin >= wait_ns) trap();
         w = get(slot);
       }
       out[r * Quarter] = w;
@@ -301,16 +301,16 @@ extern "C" int open6_start(const Open6Start* a, cudaStream_t stream) {
   return cudaGetLastError();
 }
 extern "C" int open6_door(const int64_t* channel, const int64_t* counter, cudaStream_t stream) {
-  open6_door_kernel<<<1, Threads, 0, stream>>>(channel, counter);
+  open6_door_kernel<<<1, Threads, 0, stream>>>(channel, counter, v41_wait::nanoseconds());
   return cudaGetLastError();
 }
 extern "C" int open6_take(const Open6Take* a, cudaStream_t stream) {
   if (a->count < Heads || a->count > Rows * Heads || a->count % Heads) return cudaErrorInvalidValue;
-  open6_take_kernel<<<a->count / RowsEach, Threads, 0, stream>>>(*a);
+  open6_take_kernel<<<a->count / RowsEach, Threads, 0, stream>>>(*a, v41_wait::nanoseconds());
   return cudaGetLastError();
 }
 extern "C" int open6_gather(const Open6Gather* a, cudaStream_t stream) {
   if (a->tokens < 1 || a->tokens > Rows) return cudaErrorInvalidValue;
-  open6_gather_kernel<<<(a->tokens * Quarter + Threads - 1) / Threads, Threads, 0, stream>>>(*a);
+  open6_gather_kernel<<<(a->tokens * Quarter + Threads - 1) / Threads, Threads, 0, stream>>>(*a, v41_wait::nanoseconds());
   return cudaGetLastError();
 }

@@ -100,7 +100,7 @@ __device__ __forceinline__ float warp_sum(float a) {
 
 // The four cards' packets, without a collective (pick.cuh's protocol: two epochs, one writer a slot, a reserved word for
 // "nothing yet"). Threads 0..n-1 of one block bring a packet each; got[k][t] is card k's. Every thread of the block calls.
-__device__ __forceinline__ void gather(Mail* const* box, int rank, uint4 own, uint4 (*got)[kLaws], int n) {
+__device__ __forceinline__ void gather(Mail* const* box, int rank, uint4 own, uint4 (*got)[kLaws], int n, long long patience) {
   const int t = threadIdx.x;
   const uint32_t epoch = box[rank]->epoch[0] & 1u;
   __syncthreads();
@@ -114,7 +114,7 @@ __device__ __forceinline__ void gather(Mail* const* box, int rank, uint4 own, ui
       if (k == rank) continue;
       uint4* const from = &box[rank]->data[epoch][k][t];
       uint4 w = get_packet(from);
-      for (const long long since = now(); w.x == kNone || w.y == kNone || w.z == kNone || w.w == kNone; w = get_packet(from)) look(since, from, own);
+      for (const long long until = now() + patience; w.x == kNone || w.y == kNone || w.z == kNone || w.w == kNone; w = get_packet(from)) look(until, from, own);
       put_packet(from, make_uint4(kNone, kNone, kNone, kNone));
       got[k][t] = w;
     }
@@ -166,7 +166,7 @@ __device__ __forceinline__ int worth(const float* trust, float cost) {
 
 constexpr int kWide = 768, kWideWarps = kWide / 32;
 
-__global__ void __launch_bounds__(kWide, 1) draw_kernel(const __grid_constant__ Draw a) {
+__global__ void __launch_bounds__(kWide, 1) draw_kernel(const __grid_constant__ Draw a, long long patience) {
   __shared__ union { signed char byte[kRank]; int word[kRank / 4]; } e8;
   __shared__ float e[kRank], sure[kWideWarps];
   __shared__ Best part[kWideWarps];
@@ -258,7 +258,7 @@ __global__ void __launch_bounds__(kWide, 1) draw_kernel(const __grid_constant__ 
         }
         own = make_uint4(__float_as_uint(best.value), uint32_t(best.id), 0u, 0u);
       }
-      gather(a.box, a.rank, own, got, 1);
+      gather(a.box, a.rank, own, got, 1, patience);
       __syncthreads();
       if (!t) {
         best = {__uint_as_float(got[0][0].x), int(got[0][0].y)};
@@ -281,7 +281,7 @@ __global__ void __launch_bounds__(kWide, 1) draw_kernel(const __grid_constant__ 
         flag[0] = int(begin + s + 1);
       }
     } else if (s + 1 < kGuesses && !t) {
-      for (const long long since = now(); uint32_t(flag[0]) != begin + s + 1;) look(since);
+      for (const long long until = now() + patience; uint32_t(flag[0]) != begin + s + 1;) look(until);
       __threadfence();
       token = flag[1];
     }
@@ -294,7 +294,7 @@ constexpr int kPiece = 512, kOwn = kPiece / kThreads, kPieces = kChunks * kSpan 
 constexpr int kCarry = kLaws;  // norm[kCarry + i] = c of the first i guesses
 
 // Row r of p, or row r - rows of q: this chunk's largest scaled logit m and sum exp(value - m).
-__global__ void __launch_bounds__(kThreads, 2) weigh_kernel(const __grid_constant__ Check a) {
+__global__ void __launch_bounds__(kThreads, 2) weigh_kernel(const __grid_constant__ Check a, long long patience) {
   __shared__ float high[kWarps], sum[kWarps];
   __shared__ uint4 got[kCards][kLaws];
   __shared__ float total[kLaws], at[kLaws];
@@ -366,7 +366,7 @@ __global__ void __launch_bounds__(kThreads, 2) weigh_kernel(const __grid_constan
     }
     own = make_uint4(__float_as_uint(total[t]), __float_as_uint(at[t]), __float_as_uint(here), 0u);
   }
-  gather(a.box, a.rank, own, got, laws);
+  gather(a.box, a.rank, own, got, laws, patience);
   __syncthreads();
   if (t < laws) {
     float big = kLow, all = 0.f, here = kLow;
@@ -411,7 +411,7 @@ __global__ void __launch_bounds__(kThreads, 2) weigh_kernel(const __grid_constan
 }
 
 // Every row's rest max(c p - q, 0) at once: its sum and its largest log(rest) + noise, one noise for all rows because only one row's word is used.
-__global__ void __launch_bounds__(kThreads, 2) last_kernel(const __grid_constant__ Check a) {
+__global__ void __launch_bounds__(kThreads, 2) last_kernel(const __grid_constant__ Check a, long long patience) {
   __shared__ float sum[kRows][kWarps];
   __shared__ Best part[kRows][kWarps];
   __shared__ uint4 got[kCards][kLaws];
@@ -487,7 +487,7 @@ __global__ void __launch_bounds__(kThreads, 2) last_kernel(const __grid_constant
   __syncthreads();
   uint4 own = make_uint4(0u, 0u, 0u, 0u);
   if (t < kRows) own = make_uint4(__float_as_uint(sum[0][t]), __float_as_uint(part[0][t].value), uint32_t(part[0][t].id), 0u);
-  gather(a.box, a.rank, own, got, kRows);
+  gather(a.box, a.rank, own, got, kRows, patience);
   __syncthreads();
   if (!t) {
     int row = n;
@@ -536,12 +536,12 @@ extern "C" int five_open(void* own) {
   return cudaDeviceSynchronize();
 }
 extern "C" int five_draw(const Draw* a, cudaStream_t stream) {
-  draw_kernel<<<(a->count + kWide - 1) / kWide, kWide, 0, stream>>>(*a);
+  draw_kernel<<<(a->count + kWide - 1) / kWide, kWide, 0, stream>>>(*a, v41_wait::cycles());
   return cudaGetLastError();
 }
 extern "C" int five_check(const Check* a, cudaStream_t stream) {
   if (a->count > kChunks * kSpan) return cudaErrorInvalidValue;
-  weigh_kernel<<<(2 * a->rows - 1) * ((a->count + kSpan - 1) / kSpan), kThreads, 0, stream>>>(*a);
-  last_kernel<<<(a->count + kPiece - 1) / kPiece, kThreads, 0, stream>>>(*a);
+  weigh_kernel<<<(2 * a->rows - 1) * ((a->count + kSpan - 1) / kSpan), kThreads, 0, stream>>>(*a, v41_wait::cycles());
+  last_kernel<<<(a->count + kPiece - 1) / kPiece, kThreads, 0, stream>>>(*a, v41_wait::cycles());
   return cudaGetLastError();
 }

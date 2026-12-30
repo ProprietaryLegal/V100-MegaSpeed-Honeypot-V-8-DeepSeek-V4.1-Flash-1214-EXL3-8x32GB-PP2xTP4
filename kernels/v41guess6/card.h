@@ -4,6 +4,7 @@
 #pragma once
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
+#include "../v41_wait.h"
 
 __device__ __forceinline__ void put_packet(uint4* to, uint4 v) {
   asm volatile("st.volatile.global.v4.b32 [%0], {%1,%2,%3,%4};" : : "l"(to), "r"(v.x), "r"(v.y), "r"(v.z), "r"(v.w) : "memory");
@@ -22,18 +23,16 @@ __device__ __forceinline__ void warm(const void* at) {
   unsigned v;
   asm volatile("ld.global.nc.u32 %0, [%1];" : "=r"(v) : "l"(at));
 }
-// Called while waiting for another card or block. No wait is endless: after half a minute the launch ends in a fault, which ends the server, as in the
-// engine's other launches that wait. With ONE_CARD the other three ranks do not run, and the waiting thread sends their packet itself.
-constexpr long long kPatience = 46000000000ll;  // cycles: 30 s
+// The host supplies the deadline budget before capture. ONE_CARD supplies the absent peers' packets.
 __device__ __forceinline__ long long now() { return clock64(); }
-__device__ __forceinline__ void look(long long since) {
-  if (clock64() - since > kPatience) __trap();
+__device__ __forceinline__ void look(long long until) {
+  if (clock64() > until) __trap();
 }
-__device__ __forceinline__ void look(long long since, uint4* from, uint4 own) {
+__device__ __forceinline__ void look(long long until, uint4* from, uint4 own) {
 #ifdef ONE_CARD
   put_packet(from, own);
 #endif
-  look(since);
+  look(until);
 }
 
 // C[8 x 8] += A[8 x 4] B[4 x 8] in each group of eight lanes (lane & 12): the lane brings row and column (lane & 3) + 4 (lane >> 4), four inputs each.

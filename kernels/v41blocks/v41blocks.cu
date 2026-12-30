@@ -19,6 +19,7 @@
 // score6's guard and its scalar chain are those of slim_index_score.cuh, push's order of sums is that of v41pf23_index.cu.
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
+#include "../v41_wait.h"
 
 #include <climits>
 #include <cstdint>
@@ -31,9 +32,8 @@ constexpr int KeyWords = 17;       // 16 of codes, one of scales
 constexpr int Quads = Block * KeyWords / 4;  // sixteen-byte words of a block's keys
 constexpr unsigned Full = 0xffffffffu;
 #ifndef V41BLOCKS_PATIENCE
-#define V41BLOCKS_PATIENCE 46000000000LL  // clocks a wait for another card may take: 30 s
+#define V41BLOCKS_PATIENCE v41_wait::cycles()
 #endif
-constexpr long long Patience = V41BLOCKS_PATIENCE;
 
 // Larger halves first, -0 below +0, as the served searches order them. A score is a number, so this is never 0.
 __device__ __forceinline__ unsigned order(unsigned u) { return u & 32768u ? 65535u - u : u | 32768u; }
@@ -256,7 +256,7 @@ __device__ __forceinline__ bool all_there(const Sizes& s, int live) {
   for (int i = 0; i < Wide; ++i) there &= i >= live || s[i];
   return there;
 }
-__device__ __forceinline__ int choose_posted(uint16_t* row, int n, uint16_t* list, Pick& s) {
+__device__ __forceinline__ int choose_posted(uint16_t* row, int n, uint16_t* list, Pick& s, long long patience) {
   const int t = threadIdx.x, warp = t / 32, lane = t & 31, last = (n + Block - 1) / Block - 1;
   if (last < Pool) return all_of(list), n;
   clear(s);
@@ -265,7 +265,7 @@ __device__ __forceinline__ int choose_posted(uint16_t* row, int n, uint16_t* lis
     Sizes u = posted(row, at);
     if (!all_there(u, last - at))
       for (const long long since = clock64(); !all_there(u = posted(row, at), last - at);)
-        if (clock64() - since > Patience) {
+        if (clock64() - since > patience) {
           __trap();  // a card is gone: the error ends the server, as in the engine's other launches that wait
           break;
         }
@@ -320,11 +320,11 @@ __device__ __forceinline__ int choose_posted(uint16_t* row, int n, uint16_t* lis
   return with_newest(list, n, last);
 }
 // The blocks that wait come after those that post.
-__global__ void __launch_bounds__(PickThreads, 1) pick6(const __grid_constant__ Round a) {
+__global__ void __launch_bounds__(PickThreads, 1) pick6(const __grid_constant__ Round a, long long patience) {
   __shared__ __align__(16) char data[sizeof(Pick)];
   if (blockIdx.x < PostBlocks) return post(a);
   const int row = blockIdx.x - PostBlocks;
-  const int slots = choose_posted(a.box[a.rank] + row * Most, a.seen.of(row), a.to.of(row), *reinterpret_cast<Pick*>(data));
+  const int slots = choose_posted(a.box[a.rank] + row * Most, a.seen.of(row), a.to.of(row), *reinterpret_cast<Pick*>(data), patience);
   if (!threadIdx.x) a.to.slots[row] = slots, a.newest[row] = slots - 1;
 }
 
@@ -658,7 +658,7 @@ extern "C" int v41blocks_pick6(void* const* boxes, const void* mailbox, int widt
   if (!aligned(mailbox, 16) || rank < 0 || rank >= Cards || to->slots_stride != 1) return cudaErrorInvalidValue;
   a.sum = reinterpret_cast<const uint4*>(static_cast<const char*>(mailbox) + sum_at(width));
   a.seen = sight(*seen), a.to = table(*to), a.newest = static_cast<int64_t*>(newest), a.rank = rank, a.quarter = int(pitch(width) / Cards);
-  pick6<<<PostBlocks + Rows, PickThreads, 0, stream>>>(a);
+  pick6<<<PostBlocks + Rows, PickThreads, 0, stream>>>(a, V41BLOCKS_PATIENCE);
   return cudaGetLastError();
 }
 // at: q FP16 [48, 128], w FP16 [48], keys [places, 68], count int64 [4].

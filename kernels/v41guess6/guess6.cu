@@ -243,7 +243,7 @@ struct Room {
 static_assert(sizeof(Room) <= 96 << 10, "a unit's shared memory");
 
 // The four cards' packets, without a collective (two epochs, one writer a slot, a reserved word for "nothing yet"). Every thread of the block calls.
-__device__ __forceinline__ void gather(Mail* const* box, int rank, uint32_t epoch, uint4 own, uint4* got) {
+__device__ __forceinline__ void gather(Mail* const* box, int rank, uint32_t epoch, uint4 own, uint4* got, long long patience) {
   const bool first = !threadIdx.x;
   __syncthreads();
   if (first) {
@@ -256,7 +256,7 @@ __device__ __forceinline__ void gather(Mail* const* box, int rank, uint32_t epoc
       if (k == rank) continue;
       uint4* const from = &box[rank]->data[epoch][k];
       uint4 w = get_packet(from);
-      for (const long long since = now(); w.x == None || w.y == None || w.z == None || w.w == None; w = get_packet(from)) look(since, from, own);
+      for (const long long until = now() + patience; w.x == None || w.y == None || w.z == None || w.w == None; w = get_packet(from)) look(until, from, own);
       put_packet(from, make_uint4(None, None, None, None));
       got[k] = w;
     }
@@ -265,7 +265,7 @@ __device__ __forceinline__ void gather(Mail* const* box, int rank, uint32_t epoc
   __syncthreads();
 }
 
-__global__ void __launch_bounds__(Wide, 1) guess_kernel(const __grid_constant__ Guess a) {
+__global__ void __launch_bounds__(Wide, 1) guess_kernel(const __grid_constant__ Guess a, long long patience) {
   ROOM(Room, m);
   const int t = threadIdx.x, warp = t >> 5, lane = t & 31, b = blockIdx.x, blocks = gridDim.x;
   const int v = t * blocks + b;
@@ -460,7 +460,7 @@ __global__ void __launch_bounds__(Wide, 1) guess_kernel(const __grid_constant__ 
         }
         own = make_uint4(__float_as_uint(best.value), uint32_t(best.id), 0u, 0u);
       }
-      gather(a.box, a.rank, (m.epoch + s) & 1u, own, m.got);
+      gather(a.box, a.rank, (m.epoch + s) & 1u, own, m.got, patience);
       if (!t) {
         best = {__uint_as_float(m.got[0].x), int(m.got[0].y)};
 #pragma unroll
@@ -484,7 +484,7 @@ __global__ void __launch_bounds__(Wide, 1) guess_kernel(const __grid_constant__ 
         flag[0] = int(m.begin + s + 1);
       }
     } else if (s + 1 < Rows && !t) {
-      for (const long long since = now(); uint32_t(flag[0]) != m.begin + s + 1;) look(since);
+      for (const long long until = now() + patience; uint32_t(flag[0]) != m.begin + s + 1;) look(until);
       __threadfence();
       m.token = flag[1];
     }
@@ -506,6 +506,6 @@ extern "C" int guess6_look(const Look* a, cudaStream_t stream) {
   return cudaGetLastError();
 }
 extern "C" int guess6_draw(const Guess* a, cudaStream_t stream) {
-  guess_kernel<<<(a->count + Places - 1) / Places, Wide, sizeof(Room), stream>>>(*a);
+  guess_kernel<<<(a->count + Places - 1) / Places, Wide, sizeof(Room), stream>>>(*a, v41_wait::cycles());
   return cudaGetLastError();
 }

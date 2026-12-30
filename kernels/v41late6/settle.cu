@@ -48,7 +48,7 @@ struct Args {
   half* out;
   float* sums;              // [6, 20, 26]
   unsigned* arrived;        // [3], a pair of rows each
-  uint64_t wait;            // ns that a block waits for another card; for a block of its own launch a sixth of it
+  uint64_t wait;            // ns that a block waits for another card
 };
 
 __device__ __forceinline__ void send(unsigned* to, unsigned value) { *const_cast<volatile unsigned*>(to) = value; }
@@ -219,7 +219,7 @@ __global__ void __launch_bounds__(Threads, 1) settle6_kernel(const __grid_consta
   // complete when the count has left its half, and the count needs no reset.
   if (tid == 0) {
     const bool low = atomicInc(a.arrived + two, 2 * Chunks - 1) < Chunks;
-    const uint64_t until = now() + a.wait / 6;
+    const uint64_t until = now() + a.wait;
     while ((get(a.arrived + two) < Chunks) == low)
       if (now() > until) {
         give_up(a);
