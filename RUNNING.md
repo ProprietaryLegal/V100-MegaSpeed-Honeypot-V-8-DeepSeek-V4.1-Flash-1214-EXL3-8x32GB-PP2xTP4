@@ -1,5 +1,8 @@
 # Running it
 
+Before the December 30, 2026 fix, slow Engram reads could trip a 60-second timer and stop 1Cat-vLLM with Xid 43.
+Run `git pull`, `scripts/stop.sh`, then `scripts/install.sh` to update. *(changed kernels built and CPU tests run, no fresh install or eight-card run)*
+
 Everything the server needs is in this repository or is fetched by its scripts from a public address, with a fixed version and a
 checksum. Work in a folder of the clone; nothing is installed outside it except the Ubuntu packages.
 
@@ -43,7 +46,7 @@ work had pushed them out of memory. A start with all files still in memory was n
 - **64 GiB of memory.** Our machine has 1 TB, and what the server does not use holds the Engram file in the page cache; less was
   not tried.
 - **Drive space**: 30 GB for the build, 352 GB for the model. `--convert` needs another 123 GB until the original
-  weights are deleted. The model belongs on NVMe: the server reads its Engram table from there while it answers. From a hard drive our four-card build
+  weights are deleted. The model belongs on NVMe: the server reads its Engram table from there while it answers. Before this fix, our four-card build on a hard drive
   answered short questions and ended at the first long prompt. `scripts/check.sh` asks Linux what the drive is. In a virtual machine and behind some RAID
   controllers an SSD can pass for a hard drive: `MODEL_ON_SSD=1 scripts/install.sh` goes on.
 

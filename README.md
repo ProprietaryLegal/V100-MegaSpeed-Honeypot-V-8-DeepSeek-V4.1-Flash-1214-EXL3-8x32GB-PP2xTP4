@@ -22,6 +22,9 @@ with every change of this build is in [`engine/src`](engine/src), the kernels ar
 
 ## Run it
 
+Before the December 30, 2026 fix, slow Engram reads could trip a 60-second timer and stop 1Cat-vLLM with Xid 43.
+Run `git pull`, `scripts/stop.sh`, then `scripts/install.sh` to update. *(changed kernels built and CPU tests run, no fresh install or eight-card run)*
+
 ```sh
 sudo apt-get update && sudo apt-get install -y git          # Ubuntu 24.04
 git clone https://github.com/ProprietaryLegal/V100-MegaSpeed-Honeypot-V-8-DeepSeek-V4.1-Flash-1214-EXL3-8x32GB-PP2xTP4 honeypot-v-8
