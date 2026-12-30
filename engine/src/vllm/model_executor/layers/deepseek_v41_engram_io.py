@@ -19,6 +19,7 @@ import torch
 from vllm import envs
 from vllm.distributed import tensor_model_parallel_all_gather
 from vllm.logger import init_logger
+from vllm.model_executor.kernels.v41_wait import WAIT_NS
 from vllm.triton_utils import tl, triton
 from vllm.utils.shared_host import SharedHostArena
 from vllm.v1 import v41_four_alike
@@ -96,7 +97,7 @@ def _fingerprint(specs, maximum):
 
 class SharedEngramOwner:
     def __init__(
-        self, specs, max_tokens=2048, timeout_ns=60_000_000_000, for_chunks=False
+        self, specs, max_tokens=2048, timeout_ns=WAIT_NS, for_chunks=False
     ):
         """``for_chunks``: a second reader beside the rounds' one, for prompt
         chunks that wait between two of their layers (VLLM_V41_READ_SLICES)."""
@@ -235,6 +236,11 @@ def _publish(
     tl.atomic_xchg(request, tl.load(counters + CHANNEL), sem="release", scope="sys")
 
 
+# A cold read can outlast the generic GGUF limit. Use the same guard as
+# the reader, including when the launch is captured for a later step.
+_ENGRAM_WAIT_NS = tl.constexpr(WAIT_NS)
+
+
 @triton.jit(do_not_specialize=["COUNT"])
 def _wait(
     control,
@@ -246,7 +252,7 @@ def _wait(
 ):
     channel = control + CHANNEL * CHANNEL_WORDS
     sequence = tl.load(counters + CHANNEL)
-    wait_shared_sequence(channel, channel + 1, sequence)
+    wait_shared_sequence(channel, channel + 1, sequence, _ENGRAM_WAIT_NS)
     # The CPU rewrites this field on every request. Use a volatile load so
     # the new readiness tag cannot be paired with a cached previous count.
     _fail_if(tl.load(channel + 5, volatile=True) != COUNT)

@@ -12,3 +12,4 @@ from typing import Final
 from vllm import envs
 
 WAIT_SECONDS: Final = 3 * envs.VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS
+WAIT_NS: Final = WAIT_SECONDS * 1_000_000_000
