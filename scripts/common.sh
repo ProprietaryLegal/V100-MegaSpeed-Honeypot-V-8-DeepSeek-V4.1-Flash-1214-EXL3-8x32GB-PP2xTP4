@@ -65,7 +65,12 @@ fetch() {  # one line of a download list: repository, revision, path there, name
     fi
     there=$file.part
   fi
-  [ "$(sha256sum < "$there" | cut -d' ' -f1)" = "$6" ] || { mv "$there" "$file.bad"; echo "$4 is not the published file; it is now $file.bad. Delete it and start again" >&2; return 1; }
+  if [ "$(sha256sum < "$there" | cut -d' ' -f1)" != "$6" ]; then
+    if [ "$there" = "$file" ] && [ "$(realpath "$file")" != "$(realpath "$DIR")/$4" ]; then  # another build may be running from it
+      echo "$4 is not the published file; a link leads to $(realpath "$file"), so it stays as it is. Take the link away, or name another folder in config/settings.env" >&2; return 1
+    fi
+    mv "$there" "$file.bad"; echo "$4 is not the published file; it is now $file.bad. Delete it and start again" >&2; return 1
+  fi
   [ "$there" = "$file" ] || mv "$there" "$file"
   echo "$6" > "$file.ok"; echo "checked  $4"
 }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-29: a model folder with links
+
+`scripts/model.sh` put a file that was not the published one aside as `.bad`, also when a link in the model folder led to it. Another build that was using the file no longer found it.
+Now such a file stays as it is, and the script says where the link leads.
+
 ## 2026-12-29: tool calls with slightly wrong tags
 
 - **Tool calls.** A call whose tags the model wrote slightly wrong came back as text or unfinished, and words behind it could be missing. Now the call arrives, and no word is lost. A call that was
