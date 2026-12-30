@@ -378,10 +378,12 @@ class QuickEngramReader {
     return uint64_t(used.ru_majflt);
   }
 
-  static bool read_row(int fd, uint8_t* target, uint64_t offset,
-                       bool retry_eintr = false) {
+  template <bool Coordinator = false>
+  bool read_row(int fd, uint8_t* target, uint64_t offset,
+                bool retry_eintr = false, uint64_t begin = 0) {
     size_t left = kRowBytes;
     while (left) {
+      if constexpr (Coordinator) check(begin);
       const auto got = pread(fd, target, left, off_t(offset));
       if (retry_eintr && got < 0 && errno == EINTR) continue;
       if (got <= 0) return false;
@@ -544,8 +546,8 @@ class QuickEngramReader {
     }
     if (n) {
       cold_.fetch_add(n, std::memory_order_relaxed);
-      check(begin);
       if (n == pending.size()) {
+        check(begin);
         std::vector<Row> todo;
         todo.reserve(n + misses.size() - next);
         todo.insert(todo.end(), pending.begin(), pending.end());
@@ -554,8 +556,8 @@ class QuickEngramReader {
       } else {
         for (size_t i = 0; i < n; ++i) {
           const Row row = pending[i];
-          if (!read_row(fd, raw + row.output * kRowBytes,
-                        offset + row.id * kRowBytes, true))
+          if (!read_row<true>(fd, raw + row.output * kRowBytes,
+                              offset + row.id * kRowBytes, true, begin))
             throw std::runtime_error(
                 "shared Engram source returned a short read");
         }
