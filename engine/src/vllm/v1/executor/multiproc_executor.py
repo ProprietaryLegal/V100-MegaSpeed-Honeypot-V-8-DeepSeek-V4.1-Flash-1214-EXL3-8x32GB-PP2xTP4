@@ -347,7 +347,7 @@ class MultiprocExecutor(Executor):
             visible = os.environ.get("CUDA_VISIBLE_DEVICES", "").split(",")
             local = workers.index(first)
             card = ""
-            if len(visible) == len(workers) and visible[local]:
+            if len(visible) == len(workers) and visible[local].isdigit():
                 card = f", CUDA device {visible[local]}"
             worker = f"{first.proc.name} (rank {first.rank}, pid {first.proc.pid}{card})"
             why = f"Worker proc {worker} died unexpectedly"
