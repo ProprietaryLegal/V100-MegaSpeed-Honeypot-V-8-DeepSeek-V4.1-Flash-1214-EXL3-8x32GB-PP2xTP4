@@ -57,6 +57,10 @@ encodings for another kind of text: [`convert/experts`](convert/experts/). Dense
 [LibertAIDAI/DeepSeek-V4.1-Flash-1214-NVFP4](https://huggingface.co/LibertAIDAI/DeepSeek-V4.1-Flash-1214-NVFP4) (MIT). All of it is made from
 [deepseek-ai/DeepSeek-V4.1-Flash-1214](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214).
 
+**Another mix for the same eight cards.** [mltv's MH quantization](https://huggingface.co/mltv/DeepSeek-V4.1-Flash-1214-MH-MXFP4-EXL3) targets coding and work with tools.
+Source code and agent sessions made up 37% of the text used to choose its 2,631 original 4-bit experts. The other 12,729 are in EXL3.
+It needs a reader for compact MXFP4 records and a separate installation profile. The scripts here install the PLI Labs mix above.
+
 ## Speed
 
 Our own eight cards, 2026-12-26, asked over HTTP, public text. Each figure is the mean of its runs. Lengths are rounded; speeds are computed from the exact ones.
