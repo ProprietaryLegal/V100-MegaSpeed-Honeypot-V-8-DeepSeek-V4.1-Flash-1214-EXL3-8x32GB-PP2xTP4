@@ -14,7 +14,7 @@ OpenAI-compatible API. It writes code at about 320 tokens a second and prose at 
 
 **The model files are on Hugging Face: [V100 Megaspeed Honeypot V-8, a mixed EXL3 and 4-bit quantization](https://huggingface.co/ProprietaryLegal/V100-MegaSpeed-Honeypot-V-8-DeepSeek-V4.1-Flash-1214-EXL3-8x32GB-PP2xTP4).** The scripts here download them.
 
-The engine is PLI Labs' copy of [1Cat-vLLM](https://github.com/1CatAI/1Cat-vLLM), the SM70 fork of vLLM; its whole source
+The engine is PLI Labs' copy of [1Cat-vLLM](https://github.com/1CatAI/1CatRT/tree/release/v1.6), the SM70 fork of vLLM; its whole source
 with every change of this build is in [`engine/src`](engine/src), the kernels are in [`kernels/`](kernels).
 
 > Until 2026-12-25 this repository held **Volta sPLIt**, our build of November for DeepSeek-V4.1-Flash-1017. It is kept as a record on the branch
@@ -140,7 +140,7 @@ prompt the first stage ran at 1,276 MHz on average and the second at 1,488, of 1
   with no error, so we set `NCCL_P2P_LEVEL=PXB`. `scripts/check.sh` compares full messages between the cards of your machine.
 - An NVIDIA driver from 550 to 580 (580 is the last series for the V100). The compiler (CUDA 12.8, 12.6 and 12.4) and the Python
   packages come with the scripts; Python 3.12 and gcc come from Ubuntu 24.04.
-- 64 GiB of memory (we have not tried less than our machine's 1 TB) and drive space: 30 GB for the build, 352 GB for the
+- 64 GiB of memory (we tested with more memory) and drive space: 30 GB for the build, 352 GB for the
   model, on NVMe.
 
 ## How it works
@@ -229,7 +229,7 @@ a kit, [`kit/EXL3-8CARD-over-PP3KIT23`](kit/EXL3-8CARD-over-PP3KIT23/). It stays
 
 The same model on [four cards](https://github.com/ProprietaryLegal/V100-MegaSpeed-Honeypot-V-4-DeepSeek-V4.1-Flash-1214-NVFP4-RAM-4x32GB-TP4) and on [twelve](https://github.com/ProprietaryLegal/V100-MegaSpeed-Honeypot-V-12-DeepSeek-V4.1-Flash-1214-NVFP4-12x32GB-PP3xTP4).
 Earlier builds on eight cards, for DeepSeek's October model (1017) and superseded by this one:
-[Volta Max uPLIft](https://github.com/ProprietaryLegal/Volta-Max-uPLIft-FP4-DeepSeek-V4.1-Flash-1017-NVFP4-8xV100-SXM2-PP2xTP4) ·
+[Volta Max uPLIft](https://github.com/ProprietaryLegal/Volta-Max-uPLIft-FP4-DeepSeek-V4.1-Flash-1017-NVFP4-8xV100-SXM2-PP2xTP4/tree/7ccbffd782da9239582e56ce165b01593d6fe71e) ·
 [Volta Full NVFP4](https://github.com/ProprietaryLegal/Volta-Full-NVFP4-DeepSeek-V4.1-Flash-8xV100) ·
 [Volta sPLIt](https://github.com/ProprietaryLegal/V100-MegaSpeed-Honeypot-V-8-DeepSeek-V4.1-Flash-1214-EXL3-8x32GB-PP2xTP4/tree/volta-split-1017).
 Research: [volta-v100-research](https://github.com/ProprietaryLegal/volta-v100-research)

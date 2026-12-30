@@ -1,7 +1,7 @@
 # The engine
 
-[`src/`](src) is the whole engine that serves: [1Cat-vLLM](https://github.com/1CatAI/1Cat-vLLM) at the merge of
-[#1277](https://github.com/1CatAI/1Cat-vLLM/pull/1277) (`899e9ed`, 2026-10-27) with the changes of PLI Labs' V100 builds and of this one.
+[`src/`](src) is the whole engine that serves: [1Cat-vLLM](https://github.com/1CatAI/1CatRT/tree/release/v1.6) at the merge of
+[#1277](https://github.com/1CatAI/1CatRT/pull/1277) (`899e9ed`, 2026-10-27) with the changes of PLI Labs' V100 builds and of this one.
 `scripts/build.sh` compiles it; nothing has to be applied to it. Upstream's tests, documentation and continuous-integration files
 that this build does not use are left out. Comment lines that named private hosts, folders or working records were reworded.
 The kernel libraries it loads beside its own are built from [`../kernels`](../kernels).
