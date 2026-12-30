@@ -29,7 +29,7 @@ class LostFile(unittest.TestCase):
         (at / "config/model.txt").write_text("# a list\n" + "\n".join(rows) + "\n")
         (at / "config/settings.env").write_bytes((ROOT / "config/settings.env.example").read_bytes())
         self.model = at / "models/converted"
-        sums = [f"{card}" * 64 for card in range(4)]
+        sums = [hashlib.sha256(bytes(OFFICIAL_BYTES // 384)).hexdigest()] * 4
         (at / "config/official-experts.json").write_text(json.dumps({"revision": "r", "layers": {"14": {"ids": [3], "sha256": sums}}}))
         (self.model / "official").mkdir(parents=True)
         for card, digest in enumerate(sums):
@@ -113,6 +113,25 @@ class LostFile(unittest.TestCase):
             self.assertNotIn("download dense.gguf", said)
             self.assertEqual((self.model / "dense.gguf").read_bytes(), b"partial")
             self.assertFalse((self.model / "complete").exists())
+
+    def test_a_serving_copy_is_looked_at_before_every_start(self) -> None:
+        self.assertEqual(self.script("model.sh")[0], 0)
+        copy = self.at / "copy"
+        done = subprocess.run([sys.executable, "-I", self.at / "scripts/ssd_layout.py", self.model, copy, "--apply"], capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        settings = self.at / "config/settings.env"
+        settings.write_text(settings.read_text().replace("MODEL_DIR=./models/converted", f"MODEL_DIR={copy}"))
+        why = "incomplete SSD serving copy"
+        self.assertNotIn(why, self.script("start.sh")[1])  # it goes on and misses the cards
+        code, said = self.script("model.sh")
+        self.assertEqual((code, said.count("download ")), (0, 0), said)
+        short = copy / "dense.gguf"
+        short.chmod(0o600)
+        short.write_bytes(FILES["dense.gguf"][:-1])
+        code, said = self.script("start.sh")
+        self.assertEqual(code, 1)
+        self.assertIn(f"{short}: missing or wrong size", said)
+        self.assertIn(why, said)
 
     def test_a_whole_model_is_not_touched(self) -> None:
         self.script("model.sh")

@@ -98,7 +98,7 @@ and distinguish new inputs from repeats. The published speed tables do not measu
 
 What we measured without cards, on one NVMe drive, on 2026-12-29: a round whose 144 rows all had to come from the drive took 1.1 to 1.2 ms
 instead of 2.1 to 2.3, rows asked for again 0.02 ms instead of 0.15, new rows that lay in memory as long as before. Eight processes read
-17.9 GB of expert files in 5.8 to 6.1 s instead of 7.8 to 8.1 with the warm-up beside them. What a running server gains we have not measured.
+17.9 GB of split files in 5.8 to 6.1 s instead of 7.8 to 8.1 with the warm-up beside them. What a running server gains we have not measured.
 
 ### Optional serving copy on one or more SSDs
 
@@ -123,6 +123,10 @@ Only after success, set `MODEL_DIR=/mnt/first/v8` in `config/settings.env`. Run 
 workers still check the expert digests. Do not edit a serving copy. To undo, stop the server and restore the
 original `MODEL_DIR`. If interrupted or a file is lost, use fresh destination names rather than downloading
 into the partial copy. The tool never moves or deletes the original files.
+
+What we measured without cards on 2026-12-29, with 20.1 GB of our real expert files, native and split, eight processes, nothing in memory:
+9.1 s as shipped, 6.8 with `VLLM_V41_EXL3_SSD=1`, 6.0 with a copy on the same drive as well, 5.7 with that copy on two drives. These are the best
+of seven laps on a machine that did other work; from lap to lap the times differed more than the last three do. On one drive expect little.
 
 ## The cards
 

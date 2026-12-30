@@ -326,6 +326,7 @@ Gate and up output scales start at 5120.
 Each rank holds 576 channels of every listed expert.
 `convert/official.py` puts expert E at byte `4700160 * E` of the sparse file `official/Lnn-rR-hot.bin`.
 Read only IDs in the list.
+A serving copy made by `scripts/ssd_layout.py` holds those records alone, one after the other in the list’s order, in `packed576/Lnn-rR-hot.bin`. Its index says `atlas-1214-native-compact-v1`.
 In one 4,700,160-byte record read gate then up, each with [576,2560] code bytes then [576,160] scale bytes, then down with [5120,288] codes and [5120,18] scales.
 The low nibble is the even input.
 Multiply each E2M1 value by `2 ** (scale_byte - 127)` with one unsigned scale byte per 32 inputs.

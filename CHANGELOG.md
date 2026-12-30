@@ -5,14 +5,15 @@
 `scripts/model.sh` put a file that was not the published one aside as `.bad`, also when a link in the model folder led to it. Another build that was using the file no longer found it.
 Now such a file stays as it is, and the script says where the link leads.
 
-## 2026-12-29: two optional readers for machines with little memory
+## 2026-12-29: optional ways to read from SSDs, for machines with little memory
 
-By [SwampMechanism](https://github.com/SwampMechanism) ([#2](https://github.com/ProprietaryLegal/V100-MegaSpeed-Honeypot-V-8-DeepSeek-V4.1-Flash-1214-EXL3-8x32GB-PP2xTP4/pull/2)). Both are off by default; without them nothing changes.
+By [SwampMechanism](https://github.com/SwampMechanism) ([#2](https://github.com/ProprietaryLegal/V100-MegaSpeed-Honeypot-V-8-DeepSeek-V4.1-Flash-1214-EXL3-8x32GB-PP2xTP4/pull/2)). All are off by default; without them nothing changes.
 
 - `VLLM_V41_ENGRAM_SSD=1` keeps Engram rows it has read and asks the drive for missing ones together. For machines that cannot hold the 110 GB of Engram tables in memory.
 - `VLLM_V41_EXL3_SSD=1` checks the expert files while they go to the cards, instead of reading each once for its checksum and once more for the card.
+- `scripts/ssd_layout.py` makes a second copy of the model that can lie on up to three drives. It needs 352 GB more room.
 
-How to switch them on, and what we measured without cards: [RUNNING.md](RUNNING.md#optional-ssd-readers). We have not run them on our cards yet. To pick up the change: `git pull`, `scripts/stop.sh`, then
+How to use them, and what we measured without cards: [RUNNING.md](RUNNING.md#optional-ssd-readers). We have not run them on our cards yet. To pick up the change: `git pull`, `scripts/stop.sh`, then
 `scripts/install.sh`. The model files are the same.
 
 ## 2026-12-29: no endless wait behind clients that never pause
