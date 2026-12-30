@@ -1,9 +1,12 @@
 # Changelog
 
-## 2026-12-30 · Slow Engram reads on 1Cat-vLLM
+## 2026-12-30 · Slow Engram reads, and boards below one PCIe switch
 
-A slow Engram read could stop the cards with Xid 43 after 60 seconds, so the cards now wait beyond the server’s step limit.
-Run `git pull`, `scripts/stop.sh`, then `scripts/install.sh` to update. *(changed kernels built and CPU tests run, no fresh install or eight-card run)*
+- A slow Engram read could stop the cards with Xid 43 after 60 seconds, so the cards now wait beyond the server’s step limit.
+- Since December 26 the server refused to start on two boards below one PCIe switch, a pair that `CARDS=auto` prefers (`VLLM_V41_PP_EARLY: ... direct: True` in its log). Now that switch
+  stays off there, and such boards hand on from card to card. The published speeds are from two boards that meet through the host.
+
+Run `git pull`, `scripts/stop.sh`, then `scripts/install.sh` to update. *(run on eight cards on December 30: start, a 40,000-token prompt with the drive slowed to 10 MB/s, smoke test; `scripts/install.sh` itself not run again)*
 
 ## 2026-12-29: a model folder with links
 
