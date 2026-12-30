@@ -98,12 +98,12 @@ __device__ __forceinline__ float warp_most(float x) {
 }
 
 // Every block has come this far, and what each wrote is there for all.
-__device__ __forceinline__ void all_here(const Args& a) {
+__device__ __forceinline__ void all_here(const Args& a, long long patience) {
   __threadfence();
   __syncthreads();
   if (!threadIdx.x) {
     const unsigned until = (atomicAdd(a.arrived, 1u) / Blocks + 1u) * Blocks;
-    for (const long long since = now(); int(*static_cast<volatile unsigned*>(a.arrived) - until) < 0;) look(since);
+    for (const long long since = now(); int(*static_cast<volatile unsigned*>(a.arrived) - until) < 0;) look(since, patience);
     __threadfence();
   }
   __syncthreads();
@@ -453,7 +453,7 @@ __device__ __forceinline__ void foresee(const Args& a) {
   }
 }
 
-__global__ void __launch_bounds__(Threads, 1) attend5_kernel(const __grid_constant__ Args a) {
+__global__ void __launch_bounds__(Threads, 1) attend5_kernel(const __grid_constant__ Args a, long long patience) {
   __shared__ __align__(16) Room room;
 #pragma unroll 1
   for (int p = 0; p < 4; ++p) {
@@ -461,18 +461,18 @@ __global__ void __launch_bounds__(Threads, 1) attend5_kernel(const __grid_consta
     if (p == 1) prepare(a, room);
     if (p == 2) {
       if (blockIdx.x < Seekers) score(a, room.scores);
-      all_here(a);
+      all_here(a, patience);
       if (blockIdx.x < Seekers) answer(a, room.scores);
-      all_here(a);
+      all_here(a, patience);
     }
     multiply(a, room.sums, p);
-    if (p < 3) all_here(a);
+    if (p < 3) all_here(a, patience);
   }
 }
 }  // namespace
 
 extern "C" long long attend5_size() { return sizeof(Args); }
 extern "C" int attend5(const Args* a, cudaStream_t stream) {
-  attend5_kernel<<<Blocks, Threads, 0, stream>>>(*a);
+  attend5_kernel<<<Blocks, Threads, 0, stream>>>(*a, v41_wait::cycles());
   return cudaGetLastError();
 }

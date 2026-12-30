@@ -256,7 +256,7 @@ __device__ __forceinline__ void gather(Mail* const* box, int rank, uint32_t epoc
       if (k == rank) continue;
       uint4* const from = &box[rank]->data[epoch][k];
       uint4 w = get_packet(from);
-      for (const long long until = now() + patience; w.x == None || w.y == None || w.z == None || w.w == None; w = get_packet(from)) look(until, from, own);
+      for (const long long since = now(); w.x == None || w.y == None || w.z == None || w.w == None; w = get_packet(from)) look(since, patience, from, own);
       put_packet(from, make_uint4(None, None, None, None));
       got[k] = w;
     }
@@ -484,7 +484,7 @@ __global__ void __launch_bounds__(Wide, 1) guess_kernel(const __grid_constant__ 
         flag[0] = int(m.begin + s + 1);
       }
     } else if (s + 1 < Rows && !t) {
-      for (const long long until = now() + patience; uint32_t(flag[0]) != m.begin + s + 1;) look(until);
+      for (const long long since = now(); uint32_t(flag[0]) != m.begin + s + 1;) look(since, patience);
       __threadfence();
       m.token = flag[1];
     }

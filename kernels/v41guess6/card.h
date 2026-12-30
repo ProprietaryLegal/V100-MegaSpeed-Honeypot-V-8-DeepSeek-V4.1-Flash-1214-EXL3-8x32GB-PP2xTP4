@@ -25,14 +25,14 @@ __device__ __forceinline__ void warm(const void* at) {
 }
 // The host supplies the deadline budget before capture. ONE_CARD supplies the absent peers' packets.
 __device__ __forceinline__ long long now() { return clock64(); }
-__device__ __forceinline__ void look(long long until) {
-  if (clock64() > until) __trap();
+__device__ __forceinline__ void look(long long since, long long patience) {
+  if (clock64() - since > patience) __trap();
 }
-__device__ __forceinline__ void look(long long until, uint4* from, uint4 own) {
+__device__ __forceinline__ void look(long long since, long long patience, uint4* from, uint4 own) {
 #ifdef ONE_CARD
   put_packet(from, own);
 #endif
-  look(until);
+  look(since, patience);
 }
 
 // C[8 x 8] += A[8 x 4] B[4 x 8] in each group of eight lanes (lane & 12): the lane brings row and column (lane & 3) + 4 (lane >> 4), four inputs each.

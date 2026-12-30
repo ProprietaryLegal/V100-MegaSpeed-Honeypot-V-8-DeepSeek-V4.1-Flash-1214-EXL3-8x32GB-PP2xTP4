@@ -81,7 +81,7 @@ __device__ __forceinline__ uint4 experts(const Args& a, int r, int packet) {
   return make_uint4(__float_as_uint(v[0]), __float_as_uint(v[1]), __float_as_uint(v[2]), __float_as_uint(v[3]));
 }
 
-__global__ void __launch_bounds__(Threads, 1) settle5_kernel(const __grid_constant__ Args a) {
+__global__ void __launch_bounds__(Threads, 1) settle5_kernel(const __grid_constant__ Args a, long long patience) {
   __shared__ float sum[Rows][Cols];
   __shared__ __align__(16) float part[2][Kinds];
   __shared__ float whole[Kinds];
@@ -141,7 +141,7 @@ __global__ void __launch_bounds__(Threads, 1) settle5_kernel(const __grid_consta
         if (k != a.rank) {
           uint4* from = mail + k * Packets;
           w = get_packet(from);
-          for (const long long since = now(); absent(w); w = get_packet(from)) look(since, from, own);
+          for (const long long since = now(); absent(w); w = get_packet(from)) look(since, patience, from, own);
           put_packet(from, make_uint4(None, None, None, None));
         }
         const uint32_t bits[4] = {w.x, w.y, w.z, w.w};
@@ -214,7 +214,7 @@ __global__ void __launch_bounds__(Threads, 1) settle5_kernel(const __grid_consta
   if (!t) {
     ticket = atomicInc(a.arrived, 2 * Blocks - 1);
     const bool low = ticket < Blocks;
-    for (const long long since = now(); (*static_cast<volatile unsigned*>(a.arrived) < Blocks) == low;) look(since);
+    for (const long long since = now(); (*static_cast<volatile unsigned*>(a.arrived) < Blocks) == low;) look(since, patience);
     __threadfence();
   }
   __syncthreads();
@@ -268,6 +268,6 @@ __global__ void __launch_bounds__(Threads, 1) settle5_kernel(const __grid_consta
 
 extern "C" long long settle5_size(int which) { return which ? sizeof(Args) : sizeof(Mailbox); }
 extern "C" int settle5(const Args* a, cudaStream_t stream) {
-  settle5_kernel<<<Blocks, Threads, 0, stream>>>(*a);
+  settle5_kernel<<<Blocks, Threads, 0, stream>>>(*a, v41_wait::cycles());
   return cudaGetLastError();
 }
