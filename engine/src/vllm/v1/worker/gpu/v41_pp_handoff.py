@@ -1111,10 +1111,21 @@ class LeanHandoff:
             raise ValueError(f"{EARLY}={options.early} is for two stages that hand on the residual alone")
         end = self.bulk_take or self.bulk_send
         assert end is not None
+        # The parts leave by the host's memory. Two boards below one PCIe switch hand on from card to card, and there every step
+        # leaves whole. The four cards of a stage must do the same thing, and both stages look at the same four pairs of cards.
+        direct: list[bool | None] = [None] * tp.world_size
+        dist.all_gather_object(direct, end.direct, group=tp.cpu_group)
+        if any(direct):
+            self._early = "0"
+            logger.info(
+                "%s=%s stays off: these boards meet below one PCIe switch and hand on from card to card (stage %d, TP rank %d)",
+                EARLY, options.early, stage.rank, tp.rank_in_group,
+            )
+            return
         fields = early_rows.stages(early_rows.MAX_ROWS, 0, hidden_size)
         most = sum(slot_bytes([prod(shape) * dtype.itemsize for shape, dtype in group]) for group in fields)
-        if end.direct or most > end.room:
-            raise ValueError(f"{EARLY}: {most} bytes, {BULK} holds {end.room} (direct: {end.direct})")
+        if most > end.room:
+            raise ValueError(f"{EARLY}: {most} bytes, {BULK} holds {end.room}")
         self._early_width = hidden_size
         if self.bulk_take is not None:
             self.early_take = EarlyTake(self.bulk_take, tp.rank_in_group, hidden_size, options.early == "check")

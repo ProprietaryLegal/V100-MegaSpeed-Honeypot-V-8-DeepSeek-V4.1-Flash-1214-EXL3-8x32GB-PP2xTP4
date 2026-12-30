@@ -624,6 +624,31 @@ def test_hop_route_follows_the_pci_tree() -> None:
         assert not one_switch(a, b)
 
 
+def open_early(rank: int, store: str, direct: tuple[bool, ...], early: str) -> None:
+    """One card of the first stage asks for hand-offs in parts, as LeanHandoff does when the server starts."""
+    dist.init_process_group("gloo", init_method=store, rank=rank, world_size=4)
+    tp = SimpleNamespace(world_size=4, rank_in_group=rank, cpu_group=dist.group.WORLD)
+    stage = SimpleNamespace(stages=2, rank=0, sends=("hidden", "pre"), receives=())
+    end = SimpleNamespace(direct=direct[rank], room=1 << 27)
+    handoff = SimpleNamespace(bulk_take=None, bulk_send=end, early_take=None, _early="1")
+    options = SimpleNamespace(early="1", chunks_apart=False)
+    wire.LeanHandoff._open_early(handoff, tp, stage, 5120, options)
+    assert handoff._early == early, f"card {rank}: {handoff._early}"
+    end.direct, end.room = False, 1 << 20
+    with pytest.raises(ValueError, match="holds 1048576"):
+        wire.LeanHandoff._open_early(handoff, tp, stage, 5120, options)
+    dist.destroy_process_group()
+
+
+@pytest.mark.parametrize(
+    ("direct", "early"),
+    [((False,) * 4, "1"), ((True,) * 4, "0"), ((False, False, True, False), "0")],
+)
+def test_early_between_boards_below_one_switch(tmp_path: Path, direct: tuple[bool, ...], early: str) -> None:
+    """Such boards hand on from card to card. The server starts there, and all four cards leave the parts alone."""
+    mp.start_processes(open_early, args=((tmp_path / "store").as_uri(), direct, early), nprocs=4, start_method="forkserver")
+
+
 def test_bulk_switch(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv(wire.BULK, raising=False)
     assert wire.handoff_options(True).bulk == "0"
