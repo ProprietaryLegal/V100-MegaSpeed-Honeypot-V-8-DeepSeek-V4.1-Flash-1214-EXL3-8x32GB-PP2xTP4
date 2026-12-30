@@ -19,7 +19,7 @@ from typing import BinaryIO
 import numpy as np
 import torch
 
-from . import pack, split, stretch
+from . import native_bank, pack, split, stretch
 
 _WINDOW, _STEP = 176 << 20, 2 << 20  # read-ahead per rank and size of each hint
 _TYPES = {"int64": "I64", "int32": "I32", "float16": "F16"}
@@ -107,18 +107,69 @@ def _fill(f: BinaryIO, buf: memoryview) -> None:
         buf = buf[n:]
 
 
-def _chunks(f: BinaryIO, size: int, chunk: int) -> Iterator[int]:
-    """Advance the window only as the reader consumes it, never past the words."""
-    start, ahead = f.tell(), 0
-    for at in range(0, size, chunk):
-        end = min(size, at + _WINDOW)
+def _hint(fd: int, start: int, end: int) -> None:
+    while start < end:
+        n = min(_STEP, end - start)
+        os.posix_fadvise(fd, start, n, os.POSIX_FADV_WILLNEED)
+        start += n
+
+
+class _Prefix:
+    """The next file in this rank's upload order. Sparse packs have holes to skip."""
+
+    def __init__(self, path: Path, records: list[int] | None = None) -> None:
+        self.path, self.records = path, records
+        self.sent = 0
+        self.finished = False
+
+    def request(self, limit: int) -> None:
+        if self.finished or limit <= self.sent:
+            return
         try:
-            while ahead < end:
-                n = min(_STEP, end - ahead)
-                os.posix_fadvise(f.fileno(), start + ahead, n, os.POSIX_FADV_WILLNEED)
-                ahead += n
-        except (AttributeError, OSError):  # Read-ahead hints are optional.
-            ahead = size
+            fd = os.open(self.path, os.O_RDONLY | os.O_NONBLOCK)
+            try:
+                info = os.fstat(fd)
+                if not stat.S_ISREG(info.st_mode):
+                    self.finished = True
+                    return
+                if self.records is None:
+                    end = min(limit, info.st_size)
+                    _hint(fd, self.sent, end)
+                    self.sent, self.finished = end, end == info.st_size
+                else:
+                    width = native_bank.RECORD
+                    end = min(limit, len(self.records) * width)
+                    while self.sent < end:
+                        i, offset = divmod(self.sent, width)
+                        start = self.records[i] * width + offset
+                        n = min(end - self.sent, width - offset)
+                        _hint(fd, start, min(info.st_size, start + n))
+                        self.sent += n
+                    self.finished = end == len(self.records) * width
+            finally:
+                os.close(fd)
+        except (AttributeError, OSError):
+            # Only the real read may reject a bank. A hint never replaces it.
+            self.finished = True
+
+
+def _chunks(
+    f: BinaryIO, size: int, chunk: int, sent: int, following: _Prefix | None
+) -> Iterator[int]:
+    """Spend the unused tail of the same window on the next file, not a second window."""
+    start = f.tell()
+    ahead = max(start, sent)
+    eof = os.fstat(f.fileno()).st_size
+    for at in range(0, size, chunk):
+        limit = start + at + _WINDOW
+        end = min(start + size, limit)
+        try:
+            _hint(f.fileno(), ahead, end)
+        except (AttributeError, OSError):
+            ahead = start + size
+        ahead = max(ahead, end)
+        if following is not None and limit > eof:
+            following.request(limit - eof)
         yield at
 
 
@@ -133,6 +184,40 @@ class Ring:
         ):
             raise ValueError("EXL3 ring needs a CUDA or CPU device and positive sizes")
         self.device, self.slots, self.chunk = device, slots, chunk_bytes
+        self._splits: dict[int, _Prefix] = {}
+        self._following: dict[int, _Prefix] = {}
+
+    def plan(
+        self, banks: split.SplitBanks, native: native_bank.NativeBank | None,
+        rank: int, order: list[int | None],
+    ) -> None:
+        """None marks an ordinary layer. Never look through it or past this stage."""
+        self._splits = {
+            n: _Prefix(pack.bank_path(banks.root, n, rank)) for n in order if n is not None
+        }
+        self._following.clear()
+        for layer, nxt in zip(order, order[1:]):
+            if layer is None or nxt is None:
+                continue
+            if native is None or nxt not in native.layers:
+                self._following[layer] = self._splits[nxt]
+                continue
+            places = native.places[nxt, rank]
+            ids = native.layers[nxt].ids
+            name, _ = places[ids[0]]
+            # Only hint the first pack, in the same order as gather().
+            records = []
+            for expert in ids:
+                file, record = places[expert]
+                if file != name:
+                    break
+                records.append(record)
+            self._following[layer] = _Prefix(native.packs / name, records)
+
+    def native_read(self, layer: int) -> None:
+        """Start the split file while the verified native records go to the card."""
+        if layer in self._splits:
+            self._splits[layer].request(_WINDOW)
 
     def __enter__(self) -> Ring:
         cuda = self.device.type == "cuda"
@@ -149,12 +234,14 @@ class Ring:
         del self.host, self.events
 
     def _words(
-        self, f: BinaryIO, tr: torch.Tensor, update: Callable[[memoryview], None]
+        self, f: BinaryIO, tr: torch.Tensor, update: Callable[[memoryview], None], layer: int
     ) -> None:
         dst = tr.view(torch.uint8)
+        sent = self._splits[layer].sent if layer in self._splits else 0
+        chunks = _chunks(f, len(dst), self.chunk, sent, self._following.get(layer))
         pending: dict[int, Future[None]] = {}
         try:
-            for index, at in enumerate(_chunks(f, len(dst), self.chunk)):
+            for index, at in enumerate(chunks):
                 slot = index % self.slots
                 # Neither SHA nor the card may still be reading this slot.
                 if slot in pending:
@@ -206,7 +293,7 @@ class Ring:
                 for name in order:
                     if name == "tr":
                         tr = stretch.empty((words,), torch.int16, self.device, room)
-                        self._words(f, tr, digest.update)
+                        self._words(f, tr, digest.update, layer)
                     elif name == "scales":
                         scales = bank[name]
                         _fill(f, memoryview(scales).cast("B"))
