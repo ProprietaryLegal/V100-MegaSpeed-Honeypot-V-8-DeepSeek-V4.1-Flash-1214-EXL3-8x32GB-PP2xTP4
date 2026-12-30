@@ -103,6 +103,17 @@ class LostFile(unittest.TestCase):
         self.assertNotIn(why, self.script("start.sh")[1])
         self.assertNotIn(why, self.script("check.sh")[1])
 
+    def test_interrupted_ssd_copy_is_not_a_download_target(self) -> None:
+        (self.model / ".ssd-layout").touch()
+        (self.model / "dense.gguf").write_bytes(b"partial")
+        for name in ("start.sh", "model.sh"):
+            code, said = self.script(name)
+            self.assertNotEqual(code, 0)
+            self.assertIn("restore MODEL_DIR", said)
+            self.assertNotIn("download dense.gguf", said)
+            self.assertEqual((self.model / "dense.gguf").read_bytes(), b"partial")
+            self.assertFalse((self.model / "complete").exists())
+
     def test_a_whole_model_is_not_touched(self) -> None:
         self.script("model.sh")
         code, said = self.script("model.sh")

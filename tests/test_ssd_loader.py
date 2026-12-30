@@ -2,6 +2,7 @@
 """CPU checks for VLLM_V41_EXL3_SSD against the ordinary split-bank reader."""
 import hashlib
 import json
+import os
 import sys
 import tempfile
 import threading
@@ -20,7 +21,7 @@ if AVAILABLE:
 
     # Like the converter, import the packer and its neighbours without starting vLLM.
     with patch.object(sys, "path", [str(EXPERTS), *sys.path]):
-        from exl3_8r import pack, parts, split, ssd, stretch
+        from exl3_8r import native_bank, pack, parts, split, ssd, stretch
 
 
 @unittest.skipUnless(AVAILABLE, "requires Linux, numpy, safetensors and torch")
@@ -62,6 +63,50 @@ class SSDLoader(unittest.TestCase):
         self.assertFalse(ssd.eligible(banks, 1, self.gone))
         self.assertFalse(ssd.eligible(banks, 0, self.gone | {1}))
         self.assertFalse(ssd.eligible(banks, 0, self.gone - {0}))
+
+    def test_shared_hint_budget_skips_holes_and_stops_at_ordinary_layers(self):
+        banks = self.files()
+        path = pack.bank_path(banks.root, 0, 2)
+        path.write_bytes(bytes(100))
+        (banks.root / "next.bin").write_bytes(bytes(100))
+        # A short window forces successive extensions into two disjoint records.
+        native = SimpleNamespace(packs=banks.root, layers={1: SimpleNamespace(ids=(1, 4))},
+                                 places={(1, 2): {1: ("next.bin", 1), 4: ("next.bin", 4)}})
+        ring = self.ring()
+        ring.plan(banks, native, 2, [0, 1, None, 3])
+        self.assertEqual(set(ring._following), {0})
+        issued = {path.stat().st_ino: [], (banks.root / "next.bin").stat().st_ino: []}
+
+        def hint(fd, start, size, flag):
+            self.assertEqual(flag, os.POSIX_FADV_WILLNEED)
+            self.assertTrue(0 < size <= 7)
+            issued[os.fstat(fd).st_ino].extend(range(start, start + size))
+
+        with path.open("rb") as f, patch.object(native_bank, "RECORD", 20), \
+                patch.multiple(ssd, _WINDOW=40, _STEP=7), patch.object(os, "posix_fadvise", hint):
+            ring.native_read(0)
+            current, nxt = issued.values()
+            self.assertEqual(current, list(range(40)))  # before native upload
+            f.seek(10)
+            for at in ssd._chunks(f, 90, 10, ring._splits[0].sent, ring._following[0]):
+                self.assertEqual(len(current) + len(nxt), 10 + at + 40)
+            self.assertEqual(current, list(range(100)))
+            self.assertEqual(nxt, [*range(20, 40), *range(80, 90)])
+
+    def test_split_to_split_and_optional_hint_failures(self):
+        banks = self.files()
+        next_path = pack.bank_path(banks.root, 1, 2)
+        next_path.write_bytes(b"next split")
+        with self.ring() as ring:
+            ring.plan(banks, None, 2, [0, 1])
+            with patch.object(os, "posix_fadvise"):
+                ring.read(banks, 0, 2, self.bits)
+            self.assertEqual(ring._splits[1].sent, next_path.stat().st_size)
+            ring.plan(banks, None, 2, [0, 1])
+            with patch.object(os, "posix_fadvise", side_effect=OSError("no hints")):
+                _, tr = ring.read(banks, 0, 2, self.bits)
+            self.assertEqual(ring._splits[1].sent, 0)
+            np.testing.assert_array_equal(tr.numpy(), self.reference(banks)["tr"], strict=True)
 
     def test_two_banks_survive_slot_reuse_and_close(self):
         banks = self.files()

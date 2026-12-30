@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import stat
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,11 +20,12 @@ from typing import TypeAlias, cast
 import numpy as np
 from numpy.typing import NDArray
 
-from .pack import INTER, LOCAL, Assignment, Bank, H
+from .pack import INTER, LOCAL, Assignment, Bank, H, is_sha256
 
 # (layer, rank) -> expert -> (file, record in it)
 Places: TypeAlias = dict[tuple[int, int], dict[int, tuple[str, int]]]
 FORMAT = "exl3-native-v1"
+COMPACT = "atlas-1214-native-compact-v1"
 PACK_FORMAT = "nvfp4-8r-mxfp4-v3-packed576"
 RECORD = 4_700_160  # expert_pack576.Layout.PACKED.record_bytes: one card's quarter of an expert
 EXPERTS, LAYERS, RANKS = 384, 40, 4
@@ -46,6 +49,7 @@ class NativeBank:
     packs: Path
     places: Places
     layers: Mapping[int, NativeLayer]  # only layers that have native experts
+    compact: bool = False
 
 
 def read_places(packs: Path, manifest_sha256: str | None = None) -> Places:
@@ -77,12 +81,56 @@ def check_ids(layer: int, ids: tuple[int, ...], assignment: Assignment) -> None:
         raise ValueError(f"L{layer}: a card would keep no EXL3 expert; take all 384 or leave it one")
 
 
+def _canonical(data: object) -> bytes:
+    return (json.dumps(data, sort_keys=True, separators=(",", ":")) + "\n").encode()
+
+
+def _compact(index: Path, layers: Mapping[int, NativeLayer], manifest_sha256: str) -> NativeBank:
+    """One file per layer and card, in index order. Derive every path and offset, never take them from the manifest."""
+    packs = index.parent / "packed576"
+    manifest = packs / "manifest.json"
+    if packs.is_symlink() or manifest.is_symlink() or not manifest.is_file():
+        raise ValueError(f"{manifest}: expected a local compact manifest")
+    body = manifest.read_bytes()
+    if hashlib.sha256(body).hexdigest() != manifest_sha256:
+        raise ValueError(f"{manifest} differs from {index}")
+    places: Places = {}
+    files = []
+    for layer, row in sorted(layers.items()):
+        size = len(row.ids) * RECORD
+        for rank, digest in enumerate(row.sha256):
+            name = f"L{layer:02d}-r{rank}-hot.bin"
+            path = packs / name
+            # Only record files may be symlinks. Both checks follow them to the target.
+            if not is_sha256(digest) or not path.is_file() or path.stat().st_size != size:
+                raise ValueError(f"{path}: invalid compact record file or digest")
+            files.append({"name": name, "ids": row.ids, "bytes": size, "sha256": digest})
+            places[layer, rank] = {e: (name, i) for i, e in enumerate(row.ids)}
+    if body != _canonical({"format": COMPACT, "record_bytes": RECORD, "files": files}):
+        raise ValueError(f"{manifest} does not match the selected experts and digests")
+    return NativeBank(index, packs, places, layers, compact=True)
+
+
 def parse(index: Path, assignment: Assignment) -> NativeBank:
-    data = json.loads(index.read_bytes())
-    if not isinstance(data, dict) or data.get("format") != FORMAT:
-        raise ValueError(f"{index} is not an {FORMAT} index")
+    if not stat.S_ISREG(index.stat().st_mode):
+        raise ValueError(f"{index}: expected a regular index file")
+    raw = index.read_bytes()
+    data = json.loads(raw)
+    if not isinstance(data, dict) or data.get("format") not in (FORMAT, COMPACT):
+        raise ValueError(f"{index} is not a native bank index")
+    compact = data["format"] == COMPACT
+    if compact:
+        if index.is_symlink() or raw != _canonical(data):
+            raise ValueError(f"{index}: expected canonical JSON in a non-symlink index")
+        if set(data) != {"format", "layers", "manifest_sha256"} or not isinstance(data["layers"], dict):
+            raise ValueError(f"{index}: invalid compact index fields")
     layers = {}
     for name, row in data["layers"].items():
+        if compact and (
+            not isinstance(row, dict) or set(row) != {"ids", "sha256"}
+            or not isinstance(row["ids"], list) or not isinstance(row["sha256"], list)
+        ):
+            raise ValueError(f"{index}: malformed compact layer {name!r}")
         layer, digests = int(name), tuple(row["sha256"])
         if name != str(layer) or not 0 <= layer < LAYERS:
             raise ValueError(f"{index}: no layer {name!r}")
@@ -93,6 +141,8 @@ def parse(index: Path, assignment: Assignment) -> NativeBank:
         layers[layer] = found
     if not layers:
         raise ValueError(f"{index} names no native expert")
+    if compact:
+        return _compact(index, layers, data["manifest_sha256"])
     packs = Path(data["packs"]).resolve(strict=True)
     return NativeBank(index, packs, read_places(packs, data["manifest_sha256"]), layers)
 
@@ -112,7 +162,22 @@ def gather(packs: Path, places: Places, layer: int, rank: int, ids: tuple[int, .
 
 def read_records(bank: NativeBank, layer: int, rank: int) -> NDArray[np.uint8]:
     row = bank.layers[layer]
-    records = gather(bank.packs, bank.places, layer, rank, row.ids)
+    if bank.compact:
+        name, _ = bank.places[layer, rank][row.ids[0]]
+        path = bank.packs / name
+        size = len(row.ids) * RECORD
+        # A link could even point to a FIFO now. Do not block before checking the opened target.
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))
+        with os.fdopen(fd, "rb") as f:
+            info = os.fstat(f.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_size != size:
+                raise ValueError(f"{path}: expected a regular file of {size} bytes")
+            flat = np.fromfile(f, np.uint8, count=size)
+            if flat.size != size or os.fstat(f.fileno()).st_size != size:
+                raise ValueError(f"{path}: truncated or changed compact records")
+        records = flat.reshape(len(row.ids), RECORD)
+    else:
+        records = gather(bank.packs, bank.places, layer, rank, row.ids)
     if hashlib.sha256(records).hexdigest() != row.sha256[rank]:
         raise ValueError(f"L{layer} card {rank}: the native records differ from {bank.index}")
     return records

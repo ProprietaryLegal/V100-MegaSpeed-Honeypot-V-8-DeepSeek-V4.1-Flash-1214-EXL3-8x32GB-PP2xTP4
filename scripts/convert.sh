@@ -4,7 +4,9 @@
 source "$(dirname "$0")/common.sh"
 need_commands python3.12 git gcc-14 g++-14 nproc flock
 [ -x "$PY" ] || die "the Python environment is not there yet; run scripts/build.sh first"
-if ! model_done; then
+if ssd_layout; then
+  check_layout || die "cannot convert into a serving copy; restore MODEL_DIR to the original download"
+elif ! model_done; then
   while read -r _ _ _ name _; do [ -e "$CHECKPOINT_DIR/$name.ok" ] || die "$name is missing or was not checked in $CHECKPOINT_DIR; run scripts/weights.sh first"; done < <(grep -v '^#' "$ROOT/config/weights.txt"; awk '!/^#/ {print "-", "-", "-", $1}' "$ROOT/config/weight-ranges.txt" | uniq)
   mkdir -p "$MODEL_DIR/base" "$BUILD_DIR/logs"
   exec 9> "$MODEL_DIR/.lock"; flock -n 9 || { [ $? = 1 ] && die "another conversion or a download is at work in $MODEL_DIR"; die "files cannot be locked in $MODEL_DIR; name a folder on a drive of this machine in config/settings.env"; }

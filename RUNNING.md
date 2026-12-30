@@ -85,8 +85,11 @@ its own server. Stop it with `scripts/stop.sh` before changing the settings or t
   words to the cards while verifying the files, instead of first reading the whole file for its digest. The separate
   six-reader warm-up stands down for the entire start. The workers automatically use the ordinary loader for layers
   that still need experts removed. Look for `VLLM_V41_EXL3_SSD TP=` in `server.log` for the number of layers streamed
-  per rank, including zero. Each streaming rank reuses four 16 MiB pinned buffers and hints up to 176 MiB ahead in
-  the file. The native experts and inference kernels do not change. Streaming may not help with warm files.
+  per rank, including zero. Each streaming rank reuses four 16 MiB pinned buffers. Its 176 MiB read-ahead window
+  can cross into the next file on the same stage. The end of a split read can hint the next layer's selected
+  native records (skipping holes) or its split file. When the native read finishes, the worker hints the split
+  file before uploading the records and releases the CPU array after that upload. Hints are optional, not a
+  reservation of RAM. No inference kernels change. Streaming may not help with warm files.
 
 To revert, remove the added line, restore the previous mapping setting if changed, and restart. No checkpoint
 conversion is needed. The scripts never change the permissions of `engram.bin` for you. For a comparison, keep
@@ -96,6 +99,30 @@ and distinguish new inputs from repeats. The published speed tables do not measu
 What we measured without cards, on one NVMe drive, on 2026-12-29: a round whose 144 rows all had to come from the drive took 1.1 to 1.2 ms
 instead of 2.1 to 2.3, rows asked for again 0.02 ms instead of 0.15, new rows that lay in memory as long as before. Eight processes read
 17.9 GB of expert files in 5.8 to 6.1 s instead of 7.8 to 8.1 with the warm-up beside them. What a running server gains we have not measured.
+
+### Optional serving copy on one or more SSDs
+
+Neither switch requires a copy. To avoid gathering native records from sparse files, `scripts/ssd_layout.py`
+can also make a **separate copy** with only the selected records, in index order. The original sparse files
+already have holes: shorter files do not imply the same saving in disk space. Allow for a second model.
+
+Stop the server and finish `scripts/model.sh` first. Use the existing `MODEL_DIR` as the source. Choose new
+folders under mounted, writable parents. For example, on Linux, as the user that will run the server:
+
+```sh
+python3.12 -I scripts/ssd_layout.py models/converted /mnt/first/v8 --pp1 /mnt/second/v8 --engram /mnt/optane/v8
+```
+
+This only prints the space needed. Repeat with `--apply` to copy and verify against this checkout's SHA-256
+lists. The first folder holds layers 0–19 and the dense weights (~124.4 GB); `--pp1` takes layers 20–39 and the
+drafter (~116.4 GB); `--engram` takes the table and its JSON (~110.6 GB). Omit either option to keep those
+files on the first drive. Files placed elsewhere are linked by absolute path. Keep all mounts in place.
+
+Only after success, set `MODEL_DIR=/mnt/first/v8` in `config/settings.env`. Run `scripts/check.sh --quick`,
+`scripts/start.sh` and `scripts/smoke.sh`. Startup checks the metadata and file lengths, not another full copy;
+workers still check the expert digests. Do not edit a serving copy. To undo, stop the server and restore the
+original `MODEL_DIR`. If interrupted or a file is lost, use fresh destination names rather than downloading
+into the partial copy. The tool never moves or deletes the original files.
 
 ## The cards
 

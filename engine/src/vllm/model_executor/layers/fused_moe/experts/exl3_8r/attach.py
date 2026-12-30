@@ -65,17 +65,18 @@ class Uploader:
     def all_of(self, layers: Iterable[int]) -> dict[int, Experts | Parts | Mixed | WholeNative]:
         """With VLLM_V41_EXL3_STRETCH they lie end to end, or with 2 their large tensors; a layer uploaded later has pieces of its own."""
         layers = list(layers)
-        streamed = 0
-        if (
-            envs.VLLM_V41_EXL3_SSD
-            and self.cfg.split is not None
-            and self.workspace.device.type == "cuda"
-        ):
-            streamed = sum(
-                ssd.eligible(self.cfg.split, n, frozenset(self._natives(n)))
+        banks = self.cfg.split
+        order: list[int | None] = []
+        if envs.VLLM_V41_EXL3_SSD and banks is not None and self.workspace.device.type == "cuda":
+            order = [
+                n if ssd.eligible(banks, n, frozenset(self._natives(n))) else None
                 for n in layers
-            )
+            ]
+        streamed = len(order) - order.count(None)
         with (ssd.Ring(self.workspace.device) if streamed else nullcontext()) as ring:
+            if ring is not None:
+                assert banks is not None
+                ring.plan(banks, self.cfg.native, self.rank, order)
             self._ring = ring
             try:
                 made = self._all_of(layers)
@@ -112,7 +113,12 @@ class Uploader:
         if row is not None:
             assert cfg.native is not None and self.native is not None
             records = read_records(cfg.native, layer, rank)
+            if self._ring is not None:
+                self._ring.native_read(layer)
             native = NativeExperts.upload(self.native, row.ids, records, self.room)
+            if self._ring is not None:
+                # upload copies synchronously. Don't hold the host array through the split read.
+                del records
             self.native_bytes += native.nbytes
             self.native_experts += len(row.ids)
             if row.whole:
