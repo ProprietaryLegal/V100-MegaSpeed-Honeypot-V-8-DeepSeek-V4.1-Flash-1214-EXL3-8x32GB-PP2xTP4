@@ -344,10 +344,16 @@ class MultiprocExecutor(Executor):
             if not _self or getattr(_self, "shutting_down", False):
                 logger.debug("MultiprocWorkerMonitor: shutdown already initiated")
                 return
-            why = f"Worker proc {first.proc.name} died unexpectedly"
+            visible = os.environ.get("CUDA_VISIBLE_DEVICES", "").split(",")
+            local = workers.index(first)
+            card = ""
+            if len(visible) == len(workers) and visible[local]:
+                card = f", CUDA device {visible[local]}"
+            worker = f"{first.proc.name} (rank {first.rank}, pid {first.proc.pid}{card})"
+            why = f"Worker proc {worker} died unexpectedly"
             with suppress(EOFError):  # it died without a word
                 if first.error_reader.poll():
-                    why = f"Worker proc {first.proc.name} failed with error '{first.error_reader.recv()}'"
+                    why = f"Worker proc {worker} failed with error '{first.error_reader.recv()}'"
             logger.error("%s, shutting down executor.", why)
             _self.end_after_error(why)
             callback = _self.failure_callback
@@ -457,7 +463,12 @@ class MultiprocExecutor(Executor):
                 try:
                     status, result = mq.dequeue(timeout=dequeue_timeout)
                 except TimeoutError as e:
-                    raise TimeoutError(f"RPC call to {method} timed out.") from e
+                    # A rank can be waiting on others. Identify the missing
+                    # reply without declaring its sender the failed card.
+                    rank = output_rank if output_rank is not None else len(responses)
+                    raise TimeoutError(
+                        f"RPC call to {method} timed out waiting for a reply from rank {rank}."
+                    ) from e
                 except RuntimeError as e:
                     if self.is_failed:  # the queue was shut while we waited
                         raise RuntimeError(self.failure) from e
