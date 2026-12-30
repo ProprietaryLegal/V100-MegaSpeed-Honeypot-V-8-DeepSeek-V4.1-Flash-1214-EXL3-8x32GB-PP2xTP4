@@ -22,8 +22,8 @@ with every change of this build is in [`engine/src`](engine/src), the kernels ar
 
 ## Run it
 
-Before the December 30, 2026 fix, slow Engram reads could trip a 60-second timer and stop 1Cat-vLLM with Xid 43.
-Run `git pull`, `scripts/stop.sh`, then `scripts/install.sh` to update. *(changed kernels built and CPU tests run, no fresh install or eight-card run)*
+**December 30, 2026 update.** A long prompt could stop the server with Xid 43 when the drive was slow to read the n-gram tables.
+Run `git pull`, `scripts/stop.sh`, then `scripts/install.sh`. *(CPU tests only, no eight-card run)*
 
 ```sh
 sudo apt-get update && sudo apt-get install -y git          # Ubuntu 24.04

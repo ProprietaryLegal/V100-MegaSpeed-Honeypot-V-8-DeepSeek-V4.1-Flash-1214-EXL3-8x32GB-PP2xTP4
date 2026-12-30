@@ -3,6 +3,8 @@
 Before the December 30, 2026 fix, slow Engram reads could trip a 60-second timer and stop 1Cat-vLLM with Xid 43.
 Run `git pull`, `scripts/stop.sh`, then `scripts/install.sh` to update. *(changed kernels built and CPU tests run, no fresh install or eight-card run)*
 
+If you see “timed out waiting for a reply”, a step exceeded the server’s own limit (300 seconds by default), so move the model to an NVMe drive or increase `VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS` in `config/engine.env`.
+
 Everything the server needs is in this repository or is fetched by its scripts from a public address, with a fixed version and a
 checksum. Work in a folder of the clone; nothing is installed outside it except the Ubuntu packages.
 
