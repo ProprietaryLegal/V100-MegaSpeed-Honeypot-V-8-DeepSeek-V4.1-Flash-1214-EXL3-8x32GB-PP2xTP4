@@ -43,6 +43,7 @@ done
 
 # A prompt asks for thousands of single rows of the Engram tables at once. A hard drive gives a few hundred a second, and the cards wait only seconds for each other.
 # Linux takes the virtio disk of a virtual machine for a hard drive too, and some SSDs behind a RAID controller: MODEL_ON_SSD=1 goes on.
+if ssd_layout; then check_layout || no "a complete SSD serving copy; restore MODEL_DIR or make a fresh copy"; fi
 if ! why=$(engram_permissions); then no "$why"; fi
 at=$MODEL_DIR/engram.bin; while ! [ -e "$at" ]; do at=$(dirname "$at"); done
 if [ -z "${MODEL_ON_SSD:-}" ] && [ "$(lsblk -ndo ROTA "$(df --output=source "$at" | tail -1)" 2> /dev/null | tr -d ' ')" = 1 ]; then

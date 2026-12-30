@@ -42,6 +42,8 @@ server() {  # the process number of the server that start.sh started, if it is s
 }
 model_is() { cat "$ROOT/config/converted.sha256" "$ROOT/config/experts.sha256" "$ROOT/config/official-experts.json" | sha256sum | cut -d' ' -f1; }  # which model this version serves
 model_done() { [ "$(cat "$MODEL_DIR/complete" 2> /dev/null)" = "$(model_is)" ]; }
+ssd_layout() { [ -e "$MODEL_DIR/.ssd-layout" ] || [ -d "$MODEL_DIR/packed576" ]; }
+check_layout() { python3.12 -I "$ROOT/scripts/ssd_layout.py" --check "$MODEL_DIR"; }
 engram_permissions() {  # check.sh also runs before the download. Never chmod the user's file.
   local file=$MODEL_DIR/engram.bin mode
   [ -e "$file" ] && grep -qx 'VLLM_V41_ENGRAM_SSD=1' "$ROOT/config/engine.env" || return 0
