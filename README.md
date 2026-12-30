@@ -59,6 +59,7 @@ encodings for another kind of text: [`convert/experts`](convert/experts/). Dense
 
 **Another mix for the same eight cards.** [mltv's MH quantization](https://huggingface.co/mltv/DeepSeek-V4.1-Flash-1214-MH-MXFP4-EXL3) targets coding and work with tools.
 Source code and agent sessions made up 37% of the text used to choose its 2,631 original 4-bit experts. The other 12,729 are in EXL3.
+It is made from the [OpenUncensored edit](https://huggingface.co/OpenUncensored/DeepSeek-V4.1-Flash-1214-Uncensored) of the model, which rarely refuses harmful requests. We have not run it.
 It needs a reader for compact MXFP4 records and a separate installation profile. The scripts here install the PLI Labs mix above.
 
 ## Speed
