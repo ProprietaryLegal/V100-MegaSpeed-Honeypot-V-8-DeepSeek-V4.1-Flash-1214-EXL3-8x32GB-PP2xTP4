@@ -26,6 +26,7 @@ import torch
 
 from vllm.config.compilation import CUDAGraphMode
 from vllm.logger import init_logger
+from vllm.model_executor.kernels.v41_wait import WAIT_SECONDS
 from vllm.models.deepseek_v41.live_rows import DEAD
 from vllm.models.deepseek_v41.shadow_commit import ShadowCommit
 from vllm.v1.v41_shadow import KNOB, LEAST, ROUND, Answer, Copy, Go, Offer, Side, Standing, Tokens, judged, require
@@ -46,7 +47,6 @@ if TYPE_CHECKING:
 
 logger = init_logger(__name__)
 
-WAIT_SECONDS: Final = 120.0
 SAY_EVERY: Final = 1024  # rounds; before that at every power of two, so that a short run says something too
 GUESSES, KEPT, TURN = slice(12, 22, 2), 22, 24  # words of a round's result in host memory (v41_hop.py)
 

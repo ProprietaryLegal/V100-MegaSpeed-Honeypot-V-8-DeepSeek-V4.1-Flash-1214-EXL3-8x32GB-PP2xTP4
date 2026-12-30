@@ -21,10 +21,10 @@ from torch import Tensor
 
 from vllm import envs
 from vllm.logger import init_logger
+from vllm.model_executor.kernels.v41_wait import WAIT_NS
 
 logger = init_logger(__name__)
 ROWS, WIDTH, CHUNKS, MIX = 6, 5120, 20, 24
-WAIT_NS = 60_000_000_000  # for the other cards; without them the launch would never end
 Wanted = tuple[Tensor, tuple[int, ...], torch.dtype, int]
 
 
