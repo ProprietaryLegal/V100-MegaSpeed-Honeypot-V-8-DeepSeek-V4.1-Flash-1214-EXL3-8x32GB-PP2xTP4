@@ -1,5 +1,9 @@
 # Changelog
 
+## 2027-01-01 · A shorter front page
+
+The front page says what the build is, how to run it and how fast it is. Everything else of it, in the same words, is in [docs/details.md](docs/details.md). `tools/make_pages.py` and `tools/make_model_pages.py` write their parts there. The server, its kernels and the scripts are the ones of December 30.
+
 ## 2026-12-30 · Slow Engram reads, and boards below one PCIe switch
 
 - A slow Engram read could stop the cards with Xid 43 after 60 seconds, so the cards now wait beyond the server’s step limit.

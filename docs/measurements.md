@@ -2,7 +2,7 @@
 
 Every figure is from this build on eight V100-SXM2 32 GB cards: 230 W on the first four cards, 185 W on the other four, no core clock ceiling, memory clock 1,053 MHz on all eight cards (stock is 877). All text is
 public: title 28 of the United States Code, and short tasks in prose, law, code and reasoning. The server was asked over HTTP with token ids, so turning text into tokens is not in the times. The settings
-are those of [`config/`](../config), in 3 launches of the server. The numbers are in [`speed.json`](speed.json), from which `tools/make_pages.py` writes this page, the tables of the front page and the
+are those of [`config/`](../config), in 3 launches of the server. The numbers are in [`speed.json`](speed.json), from which `tools/make_pages.py` writes this page, the tables of [the details](details.md#speed) and the
 picture. The figures of the first release are in [measurements-2026-12-21.md](measurements-2026-12-21.md).
 
 "Mean (lowest to highest)" is over the runs of a cell. Lengths are rounded; speeds are computed from the exact ones. The last two columns say how the cards ran during that cell, first stage and second stage: watts and core clock are the mean of the

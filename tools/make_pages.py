@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Every published figure from docs/speed.json: the speed and memory part of README.md, docs/measurements.md, and docs/img/speed-{light,dark}.svg. Standard library only.
+"""Every published figure from docs/speed.json: the speed and memory part of docs/details.md, docs/measurements.md, and docs/img/speed-{light,dark}.svg. Standard library only.
 make_pages.py --check changes nothing and ends with 1 if a page does not say what the file says."""
 import json, pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -123,7 +123,7 @@ full_page = f"""# Measurements, {d["date"]}
 
 Every figure is from this build on eight V100-SXM2 32 GB cards: {power}, no core clock ceiling, memory clock {hbm}{stock}. All text is
 public: title 28 of the United States Code, and short tasks in prose, law, code and reasoning. The server was asked over HTTP with token ids, so turning text into tokens is not in the times. The settings
-are those of [`config/`](../config), in {c["launches"]} launches of the server. The numbers are in [`speed.json`](speed.json), from which `tools/make_pages.py` writes this page, the tables of the front page and the
+are those of [`config/`](../config), in {c["launches"]} launches of the server. The numbers are in [`speed.json`](speed.json), from which `tools/make_pages.py` writes this page, the tables of [the details](details.md#speed) and the
 picture. The figures of the first release are in [measurements-2026-12-21.md](measurements-2026-12-21.md).
 
 "Mean (lowest to highest)" is over the runs of a cell. Lengths are rounded; speeds are computed from the exact ones. The last two columns say how the cards ran during that cell, first stage and second stage: watts and core clock are the mean of the
@@ -192,13 +192,13 @@ def swap(text, begin, end, new):
     a = text.index(begin); return text[:a] + new + text[text.index(end, a):]
 
 
-front = swap((ROOT / "README.md").read_text(), "## Speed\n", "## What it needs\n", speed)
+front = swap((ROOT / "docs/details.md").read_text(), "## Speed\n", "## What it needs\n", speed.replace('"docs/', '"').replace("(docs/", "(").replace("[docs/", "["))
 at = next(r for r in reads if r["prompt_tokens"] == 128000)
 front, n = re.subn(r"It writes [^.]*? and reads a [\d,]+-token prompt in about \d+ seconds\.",
                    f'It writes code at about {round(wrote(128000, 0, "code")["tok_s"]["mean"], -1):.0f} tokens a second and prose at about {round(wrote(128000, 0, "prose")["tok_s"]["mean"], -1):.0f}, and reads a {at["prompt_tokens"]:,}-token prompt in about {at["first_token_s"]["mean"]:.0f} seconds.', front)
 running, m = re.subn(r"The published speeds were measured at [^.]*\.", f"The published speeds were measured at {power}, with the memory clock at\n{hbm}{stock}.", (ROOT / "RUNNING.md").read_text())
-if (n, m) != (1, 1): sys.exit("make_pages.py: README.md or RUNNING.md lost the sentence with the speed or the power")
-pages = {"README.md": front, "RUNNING.md": running, "docs/measurements.md": full_page, **{f"docs/img/speed-{name}.svg": chart(th) for name, th in THEMES.items()}}
+if (n, m) != (1, 1): sys.exit("make_pages.py: docs/details.md or RUNNING.md lost the sentence with the speed or the power")
+pages = {"docs/details.md": front, "RUNNING.md": running, "docs/measurements.md": full_page, **{f"docs/img/speed-{name}.svg": chart(th) for name, th in THEMES.items()}}
 if "--check" in sys.argv:
     if wrong := [p for p, text in pages.items() if (ROOT / p).read_text() != text]: sys.exit(f"not what docs/speed.json says: {wrong}; run tools/make_pages.py")
 else:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Everything the pages say of the quantization, from docs/quantization.json: the section "Quality" of README.md, docs/quantization.md, and docs/img/experts-*.svg and quality-*.svg.
+"""Everything the pages say of the quantization, from docs/quantization.json: the section "Quality" of docs/details.md, docs/quantization.md, and docs/img/experts-*.svg and quality-*.svg.
 Standard library only. make_model_pages.py --check changes nothing and ends with 1 if a page does not say what the file says."""
 import json, pathlib, sys
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -95,11 +95,11 @@ short = f"""## Quality
 {x["official"]:,} of the {x["all"]:,} routed experts are the original ones; the other {x["exl3"]:,} are compressed to {x["bits"]:.1f} bits a weight on average, the ones that matter more kept wider. We
 compared the result with the same model with every expert in its original form.
 
-{quality("docs/img")}
+{quality("img")}
 
 {LIMITS}
 
-How the experts were made and chosen: [docs/quantization.md](docs/quantization.md).
+How the experts were made and chosen: [quantization.md](quantization.md).
 
 """
 page = f"""# The quantization
@@ -137,7 +137,7 @@ def swap(whole, begin, end, new):
 
 
 if __name__ == "__main__":
-    pages = {"README.md": swap((ROOT / "README.md").read_text(), "## Quality\n", "## Limits\n", short), "docs/quantization.md": page}
+    pages = {"docs/details.md": swap((ROOT / "docs/details.md").read_text(), "## Quality\n", "## Limits\n", short), "docs/quantization.md": page}
     for name, th in THEMES.items():
         pages[f"docs/img/experts-{name}.svg"] = experts_chart(th)
         if q is not None:
